@@ -67,9 +67,9 @@ The Vercel deployment keeps the frontend on the CDN and builds `api/[...path].ts
 
 Use these project settings in Vercel:
 - Framework preset: **Vite**
-- Build command: `npm run build`
+- Install command: leave package-manager detection enabled so Vercel uses the committed `bun.lock` (Bun)
+- Build command: `bun run build`
 - Output directory: `dist`
-- Install command: `npm install` (or the package-manager command selected for the committed lockfile)
 
 Add server-only environment variables in **Vercel → Project → Settings → Environment Variables** for Production and Preview as needed: `COINGECKO_API_KEY`, `COINGECKO_ENV`, `JUPITER_API_KEY`, `SOLANA_RPC_URL`, `KORA_RPC_URL`, `KORA_AUTH`, `GASLESS`, `DAILY_SPONSOR_CAP`, and `APP_URL`. Do not prefix server credentials with `VITE_`.
 
