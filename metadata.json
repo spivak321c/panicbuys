@@ -1,0 +1,6 @@
+{
+  "name": "Panic Button",
+  "description": "A one-screen Solana app that unlocks a gasless dip buy only when the crypto market is scared, powered by CoinGecko.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

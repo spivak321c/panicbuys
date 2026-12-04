@@ -1,0 +1,66 @@
+# Kora Gasless Relayer Configuration for Panic Button
+# Requires JUPITER_API_KEY and SOLANA_RPC_URL in container environment.
+
+[kora]
+port = 8080
+rate_limit = 60
+
+[kora.enabled_methods]
+liveness = true
+estimate_transaction_fee = true
+get_supported_tokens = true
+sign_transaction = true
+sign_and_send_transaction = true
+transfer_transaction = false
+get_blockhash = true
+get_config = true
+get_payer_signer = true
+estimate_kora_fee = true
+
+[validation]
+max_allowed_lamports = 5000000
+max_signatures = 4
+allow_durable_transactions = false
+price_source = "Jupiter"
+
+allowed_programs = [
+  "11111111111111111111111111111111",             # System Program
+  "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",  # SPL Token Program
+  "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",  # Token-2022 Program
+  "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL", # Associated Token Account Program
+  "ComputeBudget111111111111111111111111111111",  # Compute Budget Program
+  "AddressLookupTab1e1111111111111111111111111",  # Address Lookup Table Program
+  "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4"   # Jupiter Aggregator v6 / Swap v2
+]
+
+allowed_tokens = [
+  "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", # USDC
+  "So11111111111111111111111111111111111111112",  # wSOL
+  "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN",  # JUP
+  "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263", # BONK
+  "EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm"  # WIF
+]
+
+[validation.price]
+type = "free"
+
+[validation.fee_payer_policy.system]
+allow_transfer = false
+allow_assign = false
+allow_create_account = true
+allow_allocate = false
+nonce_init_allowed = false
+nonce_advance_allowed = false
+nonce_withdraw_allowed = false
+nonce_authorize_allowed = false
+
+[validation.fee_payer_policy.spl_token]
+allow_transfer = false
+allow_burn = false
+allow_close_account = false
+allow_approve = false
+allow_revoke = false
+allow_set_authority = false
+allow_mint_to = false
+allow_freeze_account = false
+allow_thaw_account = false
