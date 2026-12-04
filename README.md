@@ -63,7 +63,7 @@ Settings includes an explicit **Practice Mode** toggle (showing a persistent `"P
 
 This project uses Vite for its static frontend and Express for its server-side routes. The local `npm run dev` command starts both in one process; Vercel does not run that local Express listener when it detects the Vite frontend.
 
-The Vercel deployment keeps the frontend on the CDN and builds `api/[...path].ts` as a Node.js Function for the `/api/*` endpoints. The Express route definitions are shared with the local server, so the same `/api/mood`, health, buy, transaction-status, and Solana Pay handlers are available in production. The `/r/:signature` receipt URL is rewritten to the matching API receipt handler.
+The Vercel deployment keeps the frontend on the CDN and builds an explicit Node.js Function for each API URL: `api/mood.ts`, `api/health.ts`, `api/buy/prepare.ts`, `api/buy/submit.ts`, `api/tx/status.ts`, `api/pay/panic.ts`, and `api/receipt.ts`. Each entrypoint exports the shared Express application from `src/server/vercelHandler.ts`. Explicit nested function files cover multi-segment paths such as `/api/buy/prepare` and `/api/tx/status`. The public `/r/:signature` URL rewrites to `/api/receipt?signature=...`.
 
 Use these project settings in Vercel:
 - Framework preset: **Vite**
@@ -78,6 +78,9 @@ After deploying, verify the function directly:
 ```bash
 curl -i https://<your-deployment-host>/api/mood
 curl -i https://<your-deployment-host>/api/health
+curl -i -X POST https://<your-deployment-host>/api/buy/prepare -H 'content-type: application/json' -d '{}'
+curl -i https://<your-deployment-host>/api/tx/status?signature=invalid
+curl -i 'https://<your-deployment-host>/api/pay/panic?amount=5'
 ```
 
 A successful `/api/mood` response is JSON with HTTP 200. If CoinGecko is not configured or temporarily unavailable, the API still returns its explicit unavailable-state JSON rather than a Vercel 404.

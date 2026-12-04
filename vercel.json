@@ -3,7 +3,7 @@
   "rewrites": [
     {
       "source": "/r/:signature",
-      "destination": "/api/receipt/:signature"
+      "destination": "/api/receipt?signature=:signature"
     }
   ]
 }
