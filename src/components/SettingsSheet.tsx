@@ -70,13 +70,14 @@ export function SettingsSheet({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 backdrop-blur-sm p-4"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 backdrop-blur-sm p-0 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="settings-title"
     >
-      <div className="anim-sheet-enter w-full max-w-[420px] max-h-[90dvh] overflow-y-auto rounded-3xl bg-[#151C24] border border-white/10 p-6 shadow-2xl">
-        <div className="flex items-center justify-between gap-4 mb-5">
+      <div className="anim-sheet-enter sheet-scroll w-full sm:max-w-[420px] max-h-[92dvh] sm:max-h-[88dvh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-[#151C24] border-t sm:border border-white/10 px-5 pt-3 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:p-6 shadow-2xl">
+        <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-white/20 sm:hidden" aria-hidden="true" />
+        <div className="sticky top-0 z-10 -mx-5 px-5 sm:mx-0 sm:px-0 pb-3 mb-2 bg-[#151C24]/95 backdrop-blur-sm flex items-center justify-between gap-4">
           <h2 id="settings-title" className="font-display text-xl font-bold text-white">
             Settings
           </h2>
@@ -90,7 +91,7 @@ export function SettingsSheet({
           </button>
         </div>
 
-        <div className="space-y-6">
+        <div className="space-y-5 sm:space-y-6">
           {/* Amount chips */}
           <div>
             <p className="text-sm font-medium text-white mb-2.5">Amount per panic buy (USDC)</p>
@@ -103,7 +104,7 @@ export function SettingsSheet({
                     type="button"
                     onClick={() => onChangeAmount(amt)}
                     aria-pressed={active}
-                    className={`min-h-[48px] rounded-xl font-display font-semibold text-base tabular-figures transition-colors focus-visible:outline-2 focus-visible:outline-[#4BCC00] ${
+                    className={`min-h-[48px] rounded-xl font-display font-semibold text-sm sm:text-base tabular-figures transition-colors focus-visible:outline-2 focus-visible:outline-[#4BCC00] ${
                       active
                         ? 'bg-[#4BCC00] text-[#0D1217]'
                         : 'bg-[#0D1217] text-white border border-white/10 hover:border-white/25'
@@ -119,7 +120,7 @@ export function SettingsSheet({
           {/* Token picker */}
           <div>
             <p className="text-sm font-medium text-white mb-2.5">Token to buy</p>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 min-[340px]:grid-cols-2 gap-2">
               {ALLOWED_TOKENS.map((tok) => {
                 const active = tok.mint === selectedMint;
                 const livePrice = tokenPrices[tok.mint];
@@ -143,7 +144,7 @@ export function SettingsSheet({
                             active ? 'text-[#0D1217]/80 font-semibold' : 'text-[#9AA7B0]'
                           }`}
                         >
-                          ${livePrice < 0.01 ? livePrice.toFixed(5) : livePrice.toFixed(2)}
+                          ${livePrice < 0.0001 ? livePrice.toFixed(6) : livePrice < 0.01 ? livePrice.toFixed(5) : livePrice.toFixed(2)}
                         </span>
                       ) : null}
                     </div>
@@ -226,7 +227,7 @@ export function SettingsSheet({
                 aria-checked={practiceMode}
                 aria-label="Toggle Practice mode"
                 onClick={() => onTogglePracticeMode(!practiceMode)}
-                className={`min-h-[44px] px-4 rounded-xl font-semibold text-sm transition-colors focus-visible:outline-2 focus-visible:outline-[#4BCC00] ${
+                className={`min-h-[44px] min-w-[56px] px-4 rounded-xl font-semibold text-sm shrink-0 transition-colors focus-visible:outline-2 focus-visible:outline-[#4BCC00] ${
                   practiceMode
                     ? 'bg-[#FFC24B] text-[#0D1217]'
                     : 'bg-[#1B242E] text-white border border-white/10'
@@ -249,7 +250,7 @@ export function SettingsSheet({
                         type="button"
                         onClick={() => onChangePracticePreset(key)}
                         aria-pressed={active}
-                        className={`min-h-[44px] rounded-xl text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-[#4BCC00] ${
+                        className={`min-h-[44px] rounded-xl px-2 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-[#4BCC00] ${
                           active
                             ? 'bg-[#FFC24B] text-[#0D1217]'
                             : 'bg-[#151C24] text-white border border-white/10'
@@ -265,12 +266,12 @@ export function SettingsSheet({
           </div>
 
           {/* Motion toggle */}
-          <div className="flex items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <p className="text-sm font-medium text-white">Motion</p>
               <p className="text-xs text-[#9AA7B0]">Honours device Reduced Motion setting</p>
             </div>
-            <div className="flex gap-1.5 bg-[#0D1217] p-1 rounded-xl border border-white/10">
+            <div className="flex gap-1.5 bg-[#0D1217] p-1 rounded-xl border border-white/10 shrink-0">
               {(['auto', 'reduced'] as const).map((opt) => {
                 const active = motionPreference === opt;
                 return (
@@ -279,7 +280,7 @@ export function SettingsSheet({
                     type="button"
                     onClick={() => onChangeMotion(opt)}
                     aria-pressed={active}
-                    className={`min-h-[40px] px-3 rounded-lg text-xs font-semibold capitalize transition-colors focus-visible:outline-2 focus-visible:outline-[#4BCC00] ${
+                    className={`min-h-[44px] px-3.5 rounded-lg text-xs font-semibold capitalize transition-colors focus-visible:outline-2 focus-visible:outline-[#4BCC00] ${
                       active ? 'bg-[#4BCC00] text-[#0D1217]' : 'text-[#9AA7B0] hover:text-white'
                     }`}
                   >
@@ -291,8 +292,8 @@ export function SettingsSheet({
           </div>
 
           {/* Wallet & Phone QR */}
-          <div className="pt-4 border-t border-white/10 space-y-2.5">
-            <div className="flex items-center justify-between gap-3">
+          <div className="pt-4 border-t border-white/10 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <p className="text-xs text-[#9AA7B0]">Wallet</p>
                 <p className="text-sm font-medium text-white tabular-figures">

@@ -189,18 +189,19 @@ export function ResultCardModal({ result, onClose }: ResultCardModalProps) {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 backdrop-blur-sm p-4"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 backdrop-blur-sm p-0 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="result-card-title"
     >
-      <div className="anim-sheet-enter w-full max-w-[420px] rounded-3xl bg-[#151C24] border border-white/10 p-6 shadow-2xl">
+      <div className="anim-sheet-enter sheet-scroll w-full sm:max-w-[420px] max-h-[92dvh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-[#151C24] border-t sm:border border-white/10 px-5 pt-3 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:p-6 shadow-2xl">
+        <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-white/20 sm:hidden" aria-hidden="true" />
         <div className="flex items-center justify-between gap-4 mb-5">
-          <div className="flex items-center gap-2.5">
-            <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#4BCC00] text-[#0D1217]">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#4BCC00] text-[#0D1217]">
               <Check className="h-4 w-4" strokeWidth={2.75} />
             </span>
-            <h2 id="result-card-title" className="font-display text-xl font-bold text-white">
+            <h2 id="result-card-title" className="font-display text-lg sm:text-xl font-bold text-white leading-tight">
               {result.isPractice ? 'Practice — nothing was bought' : 'Dip bought!'}
             </h2>
           </div>
@@ -208,14 +209,14 @@ export function ResultCardModal({ result, onClose }: ResultCardModalProps) {
             type="button"
             onClick={onClose}
             aria-label="Close result card"
-            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-full text-[#9AA7B0] hover:text-white hover:bg-white/10 transition-colors focus-visible:outline-2 focus-visible:outline-[#4BCC00]"
+            className="min-h-[44px] min-w-[44px] shrink-0 flex items-center justify-center rounded-full text-[#9AA7B0] hover:text-white hover:bg-white/10 transition-colors focus-visible:outline-2 focus-visible:outline-[#4BCC00]"
           >
             <X className="h-5 w-5" />
           </button>
         </div>
 
         {/* Visual Receipt Card */}
-        <div className="rounded-2xl bg-[#0D1217] border border-white/10 p-5">
+        <div className="rounded-2xl bg-[#0D1217] border border-white/10 p-4 sm:p-5">
           {result.isPractice && (
             <p className="mb-3 text-xs font-semibold tracking-wide text-[#FFC24B]">
               PRACTICE WALKTHROUGH · NO REAL FUNDS USED
@@ -239,25 +240,25 @@ export function ResultCardModal({ result, onClose }: ResultCardModalProps) {
           </div>
 
           <div className="mt-4 pt-4 border-t border-white/10 grid grid-cols-2 gap-3 text-sm">
-            <div>
+            <div className="min-w-0">
               <p className="text-xs text-[#9AA7B0]">Spent</p>
               <p className="font-medium text-white tabular-figures">${result.amountUsd} USDC</p>
             </div>
-            <div>
+            <div className="min-w-0">
               <p className="text-xs text-[#9AA7B0]">Live {result.symbol} price</p>
               <p className="font-medium text-white tabular-figures">{formattedPrice}</p>
             </div>
-            <div>
+            <div className="min-w-0">
               <p className="text-xs text-[#9AA7B0]">Time</p>
               <p className="font-medium text-white">{dateFormatted}</p>
             </div>
-            <div>
+            <div className="min-w-0">
               <p className="text-xs text-[#9AA7B0]">Network fee</p>
               <p className="font-medium text-white">{result.gasless ? '$0 (on us)' : 'Paid in SOL'}</p>
             </div>
           </div>
 
-          <div className="mt-4 pt-3 border-t border-white/10 flex items-center justify-between gap-2 text-xs text-[#9AA7B0]">
+          <div className="mt-4 pt-3 border-t border-white/10 flex flex-wrap items-center justify-between gap-2 text-xs text-[#9AA7B0]">
             <a
               href="https://www.coingecko.com/en/api/"
               target="_blank"
@@ -290,7 +291,7 @@ export function ResultCardModal({ result, onClose }: ResultCardModalProps) {
 
         <div className="mt-5 flex flex-col gap-2.5">
           {!result.isPractice ? (
-            <div className="flex gap-2.5">
+            <div className="flex flex-col min-[380px]:flex-row gap-2.5">
               <button
                 type="button"
                 onClick={handleShare}

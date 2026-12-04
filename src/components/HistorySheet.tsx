@@ -22,13 +22,14 @@ export function HistorySheet({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 backdrop-blur-sm p-4"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 backdrop-blur-sm p-0 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="history-title"
     >
-      <div className="anim-sheet-enter w-full max-w-[420px] max-h-[85dvh] overflow-y-auto rounded-3xl bg-[#151C24] border border-white/10 p-6 shadow-2xl">
-        <div className="flex items-center justify-between gap-4 mb-2">
+      <div className="anim-sheet-enter sheet-scroll w-full sm:max-w-[420px] max-h-[88dvh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-[#151C24] border-t sm:border border-white/10 px-5 pt-3 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:p-6 shadow-2xl">
+        <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-white/20 sm:hidden" aria-hidden="true" />
+        <div className="sticky top-0 z-10 -mx-5 px-5 sm:mx-0 sm:px-0 pb-2 bg-[#151C24]/95 backdrop-blur-sm flex items-center justify-between gap-4">
           <h2 id="history-title" className="font-display text-xl font-bold text-white">
             Your dip history
           </h2>
@@ -64,8 +65,8 @@ export function HistorySheet({
               });
               const moodLabel = SENTIMENT_META[rec.sentiment]?.label ?? 'Scared';
               return (
-                <li key={rec.signature} className="py-3.5 flex items-center justify-between gap-3">
-                  <div>
+                <li key={rec.signature} className="py-3.5 flex flex-wrap sm:flex-nowrap items-center justify-between gap-3">
+                  <div className="min-w-0">
                     <p className="font-display font-semibold text-base text-white tabular-figures">
                       {rec.qty} {rec.symbol}
                     </p>
@@ -90,7 +91,7 @@ export function HistorySheet({
                           gasless: true,
                         })
                       }
-                      className="min-h-[40px] px-3 rounded-xl bg-white/5 hover:bg-white/10 text-xs font-medium text-white transition-colors focus-visible:outline-2 focus-visible:outline-[#4BCC00]"
+                      className="min-h-[44px] px-3.5 rounded-xl bg-white/5 hover:bg-white/10 text-xs font-medium text-white transition-colors focus-visible:outline-2 focus-visible:outline-[#4BCC00]"
                     >
                       Card
                     </button>
@@ -98,7 +99,7 @@ export function HistorySheet({
                       href={`https://solscan.io/tx/${rec.signature}`}
                       target="_blank"
                       rel="noreferrer"
-                      className="min-h-[40px] px-2.5 flex items-center text-xs font-medium text-[#4BCC00] hover:underline"
+                      className="min-h-[44px] min-w-[44px] px-2.5 flex items-center justify-center text-xs font-medium text-[#4BCC00] hover:underline"
                     >
                       Tx
                     </a>

@@ -44,12 +44,13 @@ export function SolanaPayModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 backdrop-blur-sm p-4"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 backdrop-blur-sm p-0 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="solana-pay-title"
     >
-      <div className="anim-sheet-enter w-full max-w-[400px] rounded-3xl bg-[#151C24] border border-white/10 p-6 shadow-2xl text-center">
+      <div className="anim-sheet-enter sheet-scroll w-full sm:max-w-[400px] max-h-[92dvh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-[#151C24] border-t sm:border border-white/10 px-5 pt-3 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:p-6 shadow-2xl text-center">
+        <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-white/20 sm:hidden" aria-hidden="true" />
         <div className="flex items-center justify-between gap-4 mb-3">
           <h2 id="solana-pay-title" className="font-display text-xl font-bold text-white">
             Buy from your phone
@@ -73,10 +74,10 @@ export function SolanaPayModal({
             <img
               src={qrDataUrl}
               alt={`Solana Pay QR to buy $${amountUsd} of ${token.symbol}`}
-              className="h-56 w-56"
+              className="h-48 w-48 sm:h-56 sm:w-56 max-w-full"
             />
           ) : (
-            <div className="h-56 w-56 flex items-center justify-center text-sm text-[#0D1217]">
+            <div className="h-48 w-48 sm:h-56 sm:w-56 flex items-center justify-center text-sm text-[#0D1217]">
               Generating QR…
             </div>
           )}

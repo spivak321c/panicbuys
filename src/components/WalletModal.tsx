@@ -34,12 +34,13 @@ export function WalletModal({ open, onClose, onOpenSolanaPay }: WalletModalProps
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 backdrop-blur-sm p-4"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 backdrop-blur-sm p-0 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="wallet-modal-title"
     >
-      <div className="anim-sheet-enter w-full max-w-[420px] rounded-3xl bg-[#151C24] border border-white/10 p-6 shadow-2xl">
+      <div className="anim-sheet-enter sheet-scroll w-full sm:max-w-[420px] max-h-[92dvh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-[#151C24] border-t sm:border border-white/10 px-5 pt-3 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:p-6 shadow-2xl">
+        <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-white/20 sm:hidden" aria-hidden="true" />
         <div className="flex items-center justify-between gap-4 mb-4">
           <h2 id="wallet-modal-title" className="font-display text-xl font-bold text-white">
             Connect wallet
@@ -74,20 +75,20 @@ export function WalletModal({ open, onClose, onOpenSolanaPay }: WalletModalProps
                 onClick={() => handleSelectWallet(w)}
                 className="w-full min-h-[52px] rounded-2xl bg-[#0D1217] border border-white/10 hover:border-[#4BCC00]/60 px-4 flex items-center justify-between gap-3 text-left transition-colors focus-visible:outline-2 focus-visible:outline-[#4BCC00] disabled:opacity-60"
               >
-                <span className="flex items-center gap-3">
+                <span className="flex items-center gap-3 min-w-0">
                   {w.icon ? (
                     <img
                       src={w.icon}
                       alt=""
-                      className="h-6 w-6 rounded-md"
+                      className="h-6 w-6 rounded-md shrink-0"
                       referrerPolicy="no-referrer"
                     />
                   ) : (
-                    <Wallet className="h-5 w-5 text-[#4BCC00]" />
+                    <Wallet className="h-5 w-5 text-[#4BCC00] shrink-0" />
                   )}
-                  <span className="font-display font-semibold text-base text-white">{w.name}</span>
+                  <span className="font-display font-semibold text-base text-white truncate">{w.name}</span>
                 </span>
-                <span className="text-xs font-medium text-[#4BCC00]">Connect</span>
+                <span className="text-xs font-medium text-[#4BCC00] shrink-0">Connect</span>
               </button>
             ))}
           </div>
@@ -98,12 +99,12 @@ export function WalletModal({ open, onClose, onOpenSolanaPay }: WalletModalProps
               <p className="mt-1 text-xs text-[#9AA7B0]">
                 No browser wallet was found here. Open Panic Button inside Phantom or Solflare, or scan with your phone.
               </p>
-              <div className="mt-3 grid grid-cols-2 gap-2">
+              <div className="mt-3 grid grid-cols-1 min-[340px]:grid-cols-2 gap-2">
                 <a
                   href={`https://phantom.app/ul/browse/${encodedUrl}?ref=${encodedRef}`}
                   target="_blank"
                   rel="noreferrer"
-                  className="min-h-[44px] rounded-xl bg-[#4BCC00] text-[#0D1217] font-display font-semibold text-sm flex items-center justify-center"
+                  className="min-h-[48px] rounded-xl bg-[#4BCC00] text-[#0D1217] font-display font-semibold text-sm flex items-center justify-center"
                 >
                   Open Phantom
                 </a>
@@ -111,7 +112,7 @@ export function WalletModal({ open, onClose, onOpenSolanaPay }: WalletModalProps
                   href={`https://solflare.com/ul/v1/browse/${encodedUrl}?ref=${encodedRef}`}
                   target="_blank"
                   rel="noreferrer"
-                  className="min-h-[44px] rounded-xl bg-white/10 text-white font-display font-semibold text-sm flex items-center justify-center hover:bg-white/15"
+                  className="min-h-[48px] rounded-xl bg-white/10 text-white font-display font-semibold text-sm flex items-center justify-center hover:bg-white/15"
                 >
                   Open Solflare
                 </a>

@@ -40,15 +40,19 @@ export function PipMascot({ sentiment, reducedMotion }: PipMascotProps) {
       {/* Mood ring & soft atmospheric glow */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute h-44 w-44 rounded-full mood-transition"
+        className="pointer-events-none absolute rounded-full mood-transition"
         style={{
+          width: 'clamp(120px, 21dvh, 176px)',
+          height: 'clamp(120px, 21dvh, 176px)',
           background: `radial-gradient(circle, ${accentHex}29 0%, ${accentHex}0A 55%, transparent 72%)`,
         }}
       />
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute h-36 w-36 rounded-full border-2 mood-transition"
+        className="pointer-events-none absolute rounded-full border-2 mood-transition"
         style={{
+          width: 'clamp(100px, 17.5dvh, 148px)',
+          height: 'clamp(100px, 17.5dvh, 148px)',
           borderColor: `${accentHex}55`,
           boxShadow: `0 0 28px ${accentHex}24`,
         }}
@@ -56,7 +60,11 @@ export function PipMascot({ sentiment, reducedMotion }: PipMascotProps) {
 
       <svg
         viewBox="0 0 160 160"
-        className={`relative z-10 h-32 w-32 sm:h-36 sm:w-36 mood-transition ${
+        style={{
+          width: 'clamp(88px, 15.5dvh, 144px)',
+          height: 'clamp(88px, 15.5dvh, 144px)',
+        }}
+        className={`relative z-10 mood-transition ${
           shivering ? 'anim-pip-shiver' : ''
         }`}
         role="img"

@@ -506,7 +506,7 @@ export default function App() {
 
   return (
     <div
-      className="min-h-dvh w-full bg-[#0D1217] text-white flex flex-col justify-between px-4 py-4 sm:py-6 relative overflow-hidden"
+      className="min-h-dvh w-full bg-[#0D1217] text-white flex flex-col justify-between px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:py-6 relative overflow-x-hidden"
       data-testid="panic-app-shell"
       data-gate={gate.unlocked ? 'unlocked' : 'locked'}
       data-practice={practiceMode ? 'on' : 'off'}
@@ -540,14 +540,14 @@ export default function App() {
       {/* Practice Mode Ribbon */}
       {practiceMode && (
         <div
-          className="relative z-10 w-full max-w-[420px] mx-auto mt-3 rounded-2xl bg-[#FFC24B] text-[#0D1217] px-3.5 py-2 flex flex-wrap items-center justify-between gap-2"
+          className="relative z-10 w-full max-w-[420px] mx-auto mt-2.5 rounded-2xl bg-[#FFC24B] text-[#0D1217] px-3 py-2 flex flex-wrap items-center justify-between gap-2"
           role="region"
           aria-label="Practice mode active"
         >
-          <span className="font-display font-bold text-sm tracking-wide">
+          <span className="font-display font-bold text-xs sm:text-sm tracking-wide">
             PRACTICE · {PRACTICE_MOOD_PRESETS[practicePreset].label}
           </span>
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1">
             {(['scared', 'calm', 'greedy'] as PracticeMoodPreset[]).map((preset) => (
               <button
                 key={preset}
@@ -567,9 +567,9 @@ export default function App() {
       )}
 
       {/* Centre Focal Stage */}
-      <main className="relative z-10 w-full max-w-[420px] mx-auto flex-1 flex flex-col items-center justify-center py-4 text-center">
+      <main className="relative z-10 w-full max-w-[420px] mx-auto flex-1 flex flex-col items-center justify-center py-1 sm:py-4 text-center">
         {/* Pip Mascot */}
-        <div className="mb-3">
+        <div className="mb-1.5 sm:mb-3">
           <PipMascot sentiment={displaySentiment} reducedMotion={reducedMotion} />
         </div>
 
@@ -581,15 +581,15 @@ export default function App() {
 
           <p
             data-testid="mood-value"
-            className="font-display font-bold leading-none text-white tabular-figures mt-1 select-none"
-            style={{ fontSize: 'clamp(72px, 22vw, 112px)' }}
+            className="font-display font-bold leading-none text-white tabular-figures mt-0.5 sm:mt-1 select-none"
+            style={{ fontSize: 'clamp(64px, 20vw, 112px)' }}
           >
             {loadingMood && !practiceMode ? '…' : effectiveMood.value ?? '—'}
           </p>
 
           <p
             data-testid="mood-label"
-            className="mt-1.5 text-base font-medium text-white"
+            className="mt-1 sm:mt-1.5 text-base font-medium text-white"
           >
             {effectiveMood.available
               ? sentimentMeta.label
@@ -600,8 +600,8 @@ export default function App() {
 
           {/* Optional P1 30-day mood strip (hidden cleanly if plan returns 403 / unavailable) */}
           {chartPoints && (
-            <div className="mt-3 flex flex-col items-center gap-1" aria-label="30-day Fear and Greed trend">
-              <svg width="180" height="28" viewBox="0 0 180 28" className="overflow-visible">
+            <div className="mt-2 sm:mt-3 flex flex-col items-center gap-0.5 sm:gap-1" aria-label="30-day Fear and Greed trend">
+              <svg width="180" height="24" viewBox="0 0 180 28" className="overflow-visible sm:h-7">
                 <path
                   d={sparklinePath}
                   fill="none"
@@ -621,14 +621,14 @@ export default function App() {
             href="https://www.coingecko.com/en/api/"
             target="_blank"
             rel="noreferrer"
-            className="mt-2.5 text-xs text-[#9AA7B0] hover:text-white underline decoration-white/20 underline-offset-2 transition-colors"
+            className="mt-1 sm:mt-2 inline-flex items-center min-h-[36px] sm:min-h-[40px] px-2 text-xs text-[#9AA7B0] hover:text-white underline decoration-white/20 underline-offset-2 transition-colors"
           >
             Powered by CoinGecko API
           </a>
         </div>
 
         {/* Single Primary Panic Button */}
-        <div className="relative w-full mt-7">
+        <div className="relative w-full mt-3 sm:mt-6">
           <CoinBurst active={showBurst} reducedMotion={reducedMotion} />
 
           {/* Idle ring pulse (3 cycles then stops; active unlocked state only) */}
@@ -659,7 +659,7 @@ export default function App() {
               data-testid="panic-buy-button"
               aria-disabled={!gate.unlocked}
               onClick={handlePanicClick}
-              className={`relative w-full min-h-[64px] px-5 py-3 rounded-2xl font-display font-semibold text-[20px] leading-snug transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${
+              className={`relative w-full min-h-[64px] px-4 sm:px-5 py-3 rounded-2xl font-display font-semibold text-[18px] sm:text-[20px] leading-tight transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${
                 gate.unlocked
                   ? `bg-[#4BCC00] text-[#0D1217] hover:brightness-105 cursor-pointer ${
                       !idleStopped && !reducedMotion && buttonAnim === 'none'
@@ -676,7 +676,7 @@ export default function App() {
           )}
 
           {/* Selection summary & plain-language helper */}
-          <p className="mt-3 text-sm text-[#9AA7B0]">
+          <p className="mt-2 sm:mt-3 text-sm text-[#9AA7B0]">
             {buyFeedback ? (
               <span className="text-white font-medium">{buyFeedback}</span>
             ) : (
@@ -698,7 +698,7 @@ export default function App() {
                 setPracticeMode(true);
                 setPracticePreset('scared');
               }}
-              className="mt-2 min-h-[40px] px-3 text-xs font-medium text-[#FFC24B] hover:underline focus-visible:outline-2 focus-visible:outline-[#4BCC00]"
+              className="mt-1.5 min-h-[44px] px-3 text-xs font-medium text-[#FFC24B] hover:underline focus-visible:outline-2 focus-visible:outline-[#4BCC00]"
             >
               Try Practice mode while waiting for fresh numbers
             </button>
@@ -712,7 +712,7 @@ export default function App() {
       </main>
 
       {/* Footer */}
-      <footer className="relative z-10 w-full max-w-[420px] mx-auto pt-3 border-t border-white/10 space-y-1">
+      <footer className="relative z-10 w-full max-w-[420px] mx-auto pt-2 sm:pt-3 border-t border-white/10 space-y-0.5 sm:space-y-1">
         <div className="flex items-center justify-between gap-3">
           <p className="text-xs text-[#9AA7B0] tabular-figures">
             {practiceMode
