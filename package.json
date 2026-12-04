@@ -10,7 +10,7 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "test": "tsx --test src/lib/rules.test.ts"
+    "test": "tsx --test src/lib/rules.test.ts src/server/app.test.ts"
   },
   "dependencies": {
     "@coingecko/coingecko-typescript": "^9.1.0",

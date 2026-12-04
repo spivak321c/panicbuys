@@ -59,6 +59,29 @@ Settings includes an explicit **Practice Mode** toggle (showing a persistent `"P
    npm start
    ```
 
+## Deploying to Vercel
+
+This project uses Vite for its static frontend and Express for its server-side routes. The local `npm run dev` command starts both in one process; Vercel does not run that local Express listener when it detects the Vite frontend.
+
+The Vercel deployment keeps the frontend on the CDN and builds `api/[...path].ts` as a Node.js Function for the `/api/*` endpoints. The Express route definitions are shared with the local server, so the same `/api/mood`, health, buy, transaction-status, and Solana Pay handlers are available in production. The `/r/:signature` receipt URL is rewritten to the matching API receipt handler.
+
+Use these project settings in Vercel:
+- Framework preset: **Vite**
+- Install command: leave package-manager detection enabled so Vercel uses the committed `bun.lock` (Bun)
+- Build command: `bun run build`
+- Output directory: `dist`
+
+Add server-only environment variables in **Vercel → Project → Settings → Environment Variables** for Production and Preview as needed: `COINGECKO_API_KEY`, `COINGECKO_ENV`, `JUPITER_API_KEY`, `SOLANA_RPC_URL`, `KORA_RPC_URL`, `KORA_AUTH`, `GASLESS`, `DAILY_SPONSOR_CAP`, and `APP_URL`. Do not prefix server credentials with `VITE_`.
+
+After deploying, verify the function directly:
+
+```bash
+curl -i https://<your-deployment-host>/api/mood
+curl -i https://<your-deployment-host>/api/health
+```
+
+A successful `/api/mood` response is JSON with HTTP 200. If CoinGecko is not configured or temporarily unavailable, the API still returns its explicit unavailable-state JSON rather than a Vercel 404.
+
 ## Secret Scan
 
 Run the pre-commit secret check before pushing:
