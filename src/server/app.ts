@@ -163,7 +163,7 @@ export function createApiApp(overrides: Partial<ApiDependencies> = {}) {
 
   // P1: Public verified receipt page with OG tags
   const receiptHandler = async (req: Request, res: Response) => {
-    const signature = String(req.params.signature || '');
+    const signature = String(req.params.signature || req.query.signature || '');
     try {
       const receipt = await fetchConfirmedTxReceipt(signature);
       if (!receipt.confirmed) {
@@ -227,6 +227,7 @@ export function createApiApp(overrides: Partial<ApiDependencies> = {}) {
   };
 
   // Keep the existing public receipt URL locally and expose an API path for Vercel Functions.
+  app.get('/api/receipt', receiptHandler);
   app.get('/api/receipt/:signature', receiptHandler);
   app.get('/r/:signature', receiptHandler);
 

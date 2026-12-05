@@ -22,6 +22,7 @@ import {
   type PracticeMoodPreset,
 } from './lib/mood.ts';
 import { formatPlainBuyError } from './lib/txValidation.ts';
+import { readApiResponse } from './lib/api.ts';
 import {
   loadHistory,
   saveHistoryRecord,
@@ -165,7 +166,7 @@ export default function App() {
   const fetchMood = useCallback(async (): Promise<boolean> => {
     try {
       const res = await fetch('/api/mood', { cache: 'no-store' });
-      const data = (await res.json()) as MoodApiResponse;
+      const data = await readApiResponse<MoodApiResponse>(res);
       setMood(data);
       setNowMs(Date.now());
       setLoadingMood(false);
@@ -346,10 +347,7 @@ export default function App() {
         }),
       });
 
-      const prepared = await prepareRes.json();
-      if (!prepareRes.ok) {
-        throw new Error(prepared.error || 'Could not prepare quote.');
-      }
+      const prepared = await readApiResponse<{ transactionBase64: string; gasless: boolean }>(prepareRes);
 
       setPendingStage('Waiting for your OK…');
       const signedTx = await signBase64Transaction(
@@ -367,9 +365,9 @@ export default function App() {
         }),
       });
 
-      const submitted = await submitRes.json();
-      if (!submitRes.ok || !submitted.signature) {
-        throw new Error(submitted.error || 'Transaction failed to send.');
+      const submitted = await readApiResponse<{ signature: string; gasless: boolean }>(submitRes);
+      if (!submitted.signature) {
+        throw new Error('Transaction failed to send. The API did not return a signature.');
       }
 
       // Poll HTTP confirmation up to 45 seconds using confirmed commitment
@@ -386,15 +384,18 @@ export default function App() {
         const statusRes = await fetch(
           `/api/tx/status?signature=${encodeURIComponent(submitted.signature)}&wallet=${encodeURIComponent(connected.account.address)}&mint=${encodeURIComponent(selectedToken.mint)}`,
         );
-        if (statusRes.ok) {
-          const statusJson = await statusRes.json();
-          if (statusJson.err) {
-            throw new Error('Price moved a bit. Nothing was spent. Try again.');
-          }
-          if (statusJson.confirmed) {
-            confirmedReceipt = statusJson;
-            break;
-          }
+        const statusJson = await readApiResponse<{
+          confirmed: boolean;
+          err: unknown;
+          receivedFormatted: string | null;
+          receivedAtomic: string | null;
+        }>(statusRes);
+        if (statusJson.err) {
+          throw new Error('Price moved a bit. Nothing was spent. Try again.');
+        }
+        if (statusJson.confirmed) {
+          confirmedReceipt = statusJson;
+          break;
         }
       }
 
