@@ -56,7 +56,7 @@ export function WalletModal({ open, onClose, onOpenSolanaPay }: WalletModalProps
         </div>
 
         <p className="text-sm text-[#9AA7B0] mb-4">
-          Use a Solana wallet holding USDC. You don&apos;t need SOL when fee help is active.
+          Connect a wallet switched to Solana Devnet. You need devUSDC to swap and a little Devnet SOL for network fees.
         </p>
 
         {connectError && (
@@ -97,7 +97,7 @@ export function WalletModal({ open, onClose, onOpenSolanaPay }: WalletModalProps
             <div className="rounded-2xl bg-[#0D1217] border border-white/10 p-4">
               <p className="text-sm font-medium text-white">Open this page in your wallet app</p>
               <p className="mt-1 text-xs text-[#9AA7B0]">
-                No browser wallet was found here. Open Panic Button inside Phantom or Solflare, or scan with your phone.
+                No browser wallet was found here. Open this Devnet preview inside Phantom or Solflare, or use the mobile wallet options below.
               </p>
               <div className="mt-3 grid grid-cols-1 min-[340px]:grid-cols-2 gap-2">
                 <a

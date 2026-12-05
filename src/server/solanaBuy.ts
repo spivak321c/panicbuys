@@ -1,142 +1,77 @@
 import {
-  AccountRole,
-  address,
   appendTransactionMessageInstructions,
   compileTransaction,
-  compressTransactionMessageUsingAddressLookupTables,
   createNoopSigner,
   createSolanaRpc,
   createTransactionMessage,
-  fetchAddressesForLookupTables,
   getBase64EncodedWireTransaction,
   getBase64Encoder,
   getTransactionDecoder,
   pipe,
   setTransactionMessageFeePayer,
   setTransactionMessageLifetimeUsingBlockhash,
+  address,
+  devnet,
   type Address,
   type Instruction,
 } from '@solana/kit';
+import { getSetComputeUnitLimitInstruction } from '@solana-program/compute-budget';
 import {
-  getSetComputeUnitLimitInstruction,
-  getSetComputeUnitPriceInstruction,
-} from '@solana-program/compute-budget';
-import {
-  ASSOCIATED_TOKEN_PROGRAM_ADDRESS,
-  findAssociatedTokenPda,
-  getCreateAssociatedTokenIdempotentInstruction,
-  TOKEN_PROGRAM_ADDRESS,
-} from '@solana-program/token';
+  setNativeMintWrappingStrategy,
+  swapInstructions,
+  WhirlpoolDeployment,
+} from '@orca-so/whirlpools';
 import {
   ALLOWED_TOKENS,
   SOL_MINT,
   USDC_MINT,
+  USDC_SYMBOL,
   computeConfirmedReceivedDelta,
+  devUsdcToBaseUnits,
   formatAtomicAmount,
   getAllowedTokenByMint,
-  usdToUsdcBaseUnits,
   type TokenBalanceEntry,
 } from '../lib/tokens.ts';
-import { STALE_THRESHOLD_MS, type CoinGeckoSentiment } from '../lib/mood.ts';
-import {
-  isValidSolanaPubkey,
-  validateBuyRequest,
-  validateInstructionPrograms,
-} from '../lib/txValidation.ts';
-import { getMoodSnapshot } from './coingecko.ts';
-import {
-  checkAndReserveSponsorQuota,
-  getSponsorHealth,
-  koraClient,
-  recordSponsorUsage,
-} from './kora.ts';
+import { isValidSolanaPubkey, validateBuyRequest } from '../lib/txValidation.ts';
 
-interface JupiterBuildInstruction {
-  programId: string;
-  accounts: Array<{
-    pubkey: string;
-    isSigner: boolean;
-    isWritable: boolean;
-  }>;
-  data: string;
-}
+const DEFAULT_DEVNET_RPC = 'https://api.devnet.solana.com';
 
-interface JupiterBuildResponse {
-  computeUnitPrice?: string;
-  computeBudgetInstructions?: JupiterBuildInstruction[];
-  setupInstructions?: JupiterBuildInstruction[];
-  swapInstruction: JupiterBuildInstruction;
-  cleanupInstruction?: JupiterBuildInstruction | null;
-  otherInstructions?: JupiterBuildInstruction[];
-  addressesByLookupTableAddress?: Record<string, string[]>;
-  outAmount?: string;
-  otherAmountThreshold?: string;
-  error?: string;
-}
+// Orca's ATA-native wrapping strategy creates/unwraps WSOL without needing an
+// additional ephemeral signer, so the connected wallet remains the only signer.
+setNativeMintWrappingStrategy('ata');
 
 export function getSolanaRpcUrl(): string {
-  return process.env.SOLANA_RPC_URL?.trim() || 'https://api.mainnet-beta.solana.com';
+  // Deliberately ignore SOLANA_RPC_URL: this branch must never send to Mainnet.
+  return process.env.SOLANA_DEVNET_RPC_URL?.trim() || DEFAULT_DEVNET_RPC;
 }
 
-function mapJupiterInstruction(
-  ix: JupiterBuildInstruction,
-  wallet: string,
-  feePayer: string,
-  gasless: boolean,
-): Instruction {
-  const isAtaProgram = ix.programId === ASSOCIATED_TOKEN_PROGRAM_ADDRESS;
-
-  return {
-    programAddress: address(ix.programId),
-    accounts: ix.accounts.map((acc, idx) => {
-      // If Jupiter's ATA setup instruction used the 0-SOL user wallet as payer (account 0),
-      // swap payer to Kora's feePayer when gasless sponsorship is active.
-      const pubkey =
-        gasless && isAtaProgram && idx === 0 && acc.pubkey === wallet
-          ? feePayer
-          : acc.pubkey;
-
-      const role = acc.isSigner
-        ? acc.isWritable
-          ? AccountRole.WRITABLE_SIGNER
-          : AccountRole.READONLY_SIGNER
-        : acc.isWritable
-          ? AccountRole.WRITABLE
-          : AccountRole.READONLY;
-
-      return {
-        address: address(pubkey),
-        role,
-      };
-    }),
-    data: new Uint8Array(Buffer.from(ix.data, 'base64')),
-  };
+function getDevnetRpc() {
+  return createSolanaRpc(devnet(getSolanaRpcUrl()));
 }
 
 export interface PrepareBuyResponse {
   transactionBase64: string;
   feePayer: string;
-  gasless: boolean;
+  gasless: false;
+  network: 'devnet';
+  testOnly: true;
   blockhash: string;
   lastValidBlockHeight: string;
   quoteSummary: {
     inputMint: string;
+    inputSymbol: typeof USDC_SYMBOL;
     outputMint: string;
     outputSymbol: string;
-    amountUsd: number;
-    usdcAtomic: string;
-    estimatedOutAtomic: string | null;
-    estimatedOutFormatted: string | null;
+    amountDevUsdc: number;
+    inputAtomic: string;
+    estimatedOutAtomic: string;
+    estimatedOutFormatted: string;
+    minimumOutAtomic: string;
     slippageBps: number;
-    moodValue: number;
-    moodSentiment: CoinGeckoSentiment;
   };
 }
 
-export async function prepareBuyTransaction(
-  rawBody: unknown,
-  clientIp: string,
-): Promise<PrepareBuyResponse> {
+export async function prepareBuyTransaction(rawBody: unknown): Promise<PrepareBuyResponse> {
   const parsed = validateBuyRequest(rawBody);
   if (!parsed.ok) {
     const err = new Error(parsed.message) as Error & { statusCode?: number };
@@ -144,259 +79,180 @@ export async function prepareBuyTransaction(
     throw err;
   }
 
-  const { wallet, mint, amountUsd, courage } = parsed.data;
+  const { wallet, mint, amountDevUsdc } = parsed.data;
   const token = getAllowedTokenByMint(mint)!;
-  const usdcAtomic = usdToUsdcBaseUnits(amountUsd);
+  const inputAtomic = devUsdcToBaseUnits(amountDevUsdc);
+  const rpc = getDevnetRpc();
+  const walletSigner = createNoopSigner(address(wallet));
 
-  // 1. Server-side re-check of CoinGecko mood and freshness (5-minute lock)
-  const mood = await getMoodSnapshot();
-  const now = Date.now();
-  if (
-    !mood.available ||
-    mood.value === null ||
-    mood.sentiment === null ||
-    mood.updatedAt === null ||
-    now - mood.updatedAt > STALE_THRESHOLD_MS
-  ) {
-    const err = new Error('Waiting for fresh numbers.') as Error & { statusCode?: number };
-    err.statusCode = 409;
-    throw err;
-  }
-
-  if (mood.value > courage) {
-    const err = new Error('Market is not scared enough for your Courage setting.') as Error & {
-      statusCode?: number;
-    };
-    err.statusCode = 409;
-    throw err;
-  }
-
-  // 2. Check gasless Kora availability and per-wallet / per-IP / budget caps
-  const rpcUrl = getSolanaRpcUrl();
-  const sponsorHealth = await getSponsorHealth(rpcUrl);
-  let gasless = false;
-  let feePayer = wallet;
-
-  if (sponsorHealth.gaslessAvailable && sponsorHealth.payerAddress) {
-    const quota = checkAndReserveSponsorQuota(wallet, clientIp, amountUsd);
-    if (quota.allowed) {
-      gasless = true;
-      feePayer = sponsorHealth.payerAddress;
-    }
-  }
-
-  // 3. Fetch Jupiter Swap API v2 /build instructions (slippage cap 100 bps = 1%, v0)
-  const jupKey = process.env.JUPITER_API_KEY?.trim();
-  const params = new URLSearchParams({
-    inputMint: USDC_MINT,
-    outputMint: mint,
-    amount: usdcAtomic.toString(),
-    taker: wallet,
-    slippageBps: '100',
-    transactionVersion: '0',
-  });
-
-  const jupHeaders: Record<string, string> = {};
-  if (jupKey) {
-    jupHeaders['x-api-key'] = jupKey;
-  }
-
-  const jupRes = await fetch(`https://api.jup.ag/swap/v2/build?${params.toString()}`, {
-    headers: jupHeaders,
-  });
-
-  if (!jupRes.ok) {
-    const bodyText = await jupRes.text();
-    const err = new Error(
-      bodyText.toLowerCase().includes('insufficient')
-        ? `You need $${amountUsd} of USDC to do this.`
-        : 'Could not get a swap quote right now. Nothing was spent.',
-    ) as Error & { statusCode?: number };
-    err.statusCode = 502;
-    throw err;
-  }
-
-  const jupData = (await jupRes.json()) as JupiterBuildResponse;
-  if (jupData.error || !jupData.swapInstruction) {
-    const err = new Error(jupData.error || 'Could not build swap route. Nothing was spent.') as Error & {
-      statusCode?: number;
-    };
-    err.statusCode = 502;
-    throw err;
-  }
-
-  // 4. Collect Jupiter instructions and verify every program against the allow-list
-  const rawJupiterInstructions: JupiterBuildInstruction[] = [
-    ...(jupData.setupInstructions ?? []),
-    jupData.swapInstruction,
-    ...(jupData.cleanupInstruction ? [jupData.cleanupInstruction] : []),
-    ...(jupData.otherInstructions ?? []),
-  ];
-
-  const programCheck = validateInstructionPrograms(
-    rawJupiterInstructions.map((i) => i.programId),
-  );
-  if (!programCheck.ok) {
-    const err = new Error(
-      `Blocked unapproved program ${programCheck.rejectedProgram}. Nothing was spent.`,
-    ) as Error & { statusCode?: number };
-    err.statusCode = 403;
-    throw err;
-  }
-
-  // 5. Verify destination ATA belongs to the user & create idempotently if needed
-  const rpc = createSolanaRpc(rpcUrl);
-  const instructions: Instruction[] = [
-    getSetComputeUnitLimitInstruction({ units: 350_000 }),
-    getSetComputeUnitPriceInstruction({
-      microLamports: BigInt(jupData.computeUnitPrice || '50000'),
-    }),
-  ];
-
-  if (!token.isNativeSol) {
-    const [ata] = await findAssociatedTokenPda({
-      owner: address(wallet),
-      mint: address(mint),
-      tokenProgram: TOKEN_PROGRAM_ADDRESS,
-    });
-
-    const hasAtaSetupInJupiter = rawJupiterInstructions.some(
-      (ix) =>
-        ix.programId === ASSOCIATED_TOKEN_PROGRAM_ADDRESS &&
-        ix.accounts.some((a) => a.pubkey === ata),
+  // The quote is built from Orca's official Devnet Whirlpool deployment and a
+  // fixed pool allow-list. No Mainnet Jupiter route or token mint is accepted.
+  let swap;
+  try {
+    swap = await swapInstructions(
+      rpc,
+      { inputAmount: inputAtomic, mint: address(USDC_MINT) },
+      address(token.poolAddress),
+      {
+        slippageToleranceBps: 100,
+        signer: walletSigner,
+        whirlpoolDeployment: WhirlpoolDeployment.devnet,
+      },
     );
-
-    if (!hasAtaSetupInJupiter) {
-      const ataInfo = await rpc.getAccountInfo(ata, { encoding: 'base64' }).send();
-      if (!ataInfo.value) {
-        instructions.push(
-          getCreateAssociatedTokenIdempotentInstruction({
-            payer: createNoopSigner(address(feePayer)),
-            ata,
-            owner: address(wallet),
-            mint: address(mint),
-          }),
-        );
-      }
-    }
+  } catch (cause) {
+    const message = cause instanceof Error ? cause.message : 'Orca Devnet quote unavailable.';
+    const err = new Error(`Could not quote this Devnet pool: ${message}`) as Error & { statusCode?: number };
+    err.statusCode = 502;
+    throw err;
   }
 
-  for (const jIx of rawJupiterInstructions) {
-    instructions.push(mapJupiterInstruction(jIx, wallet, feePayer, gasless));
+  if (swap.quote.tokenEstOut <= 0n || swap.quote.tokenMinOut <= 0n) {
+    const err = new Error('This Devnet pool returned no usable liquidity quote.') as Error & { statusCode?: number };
+    err.statusCode = 409;
+    throw err;
   }
 
-  // 6. Fetch Address Lookup Tables & latest blockhash, then compile v0 transaction
-  const altAddresses = Object.keys(jupData.addressesByLookupTableAddress ?? {}).map((a) =>
-    address(a),
-  );
-
-  const [latestBlockhashRes, lookupTableMap] = await Promise.all([
-    rpc.getLatestBlockhash({ commitment: 'confirmed' }).send(),
-    altAddresses.length > 0
-      ? fetchAddressesForLookupTables(altAddresses, rpc)
-      : Promise.resolve({} as Record<Address, Address[]>),
-  ]);
+  const latestBlockhashRes = await rpc.getLatestBlockhash({ commitment: 'confirmed' }).send();
+  const instructions: Instruction[] = [
+    getSetComputeUnitLimitInstruction({ units: 600_000 }),
+    ...swap.instructions,
+  ];
 
   const txMessage = pipe(
     createTransactionMessage({ version: 0 }),
-    (m) => setTransactionMessageFeePayer(address(feePayer), m),
-    (m) => setTransactionMessageLifetimeUsingBlockhash(latestBlockhashRes.value, m),
-    (m) => appendTransactionMessageInstructions(instructions, m),
-    (m) =>
-      altAddresses.length > 0
-        ? compressTransactionMessageUsingAddressLookupTables(m, lookupTableMap)
-        : m,
+    (message) => setTransactionMessageFeePayer(address(wallet) as Address, message),
+    (message) => setTransactionMessageLifetimeUsingBlockhash(latestBlockhashRes.value, message),
+    (message) => appendTransactionMessageInstructions(instructions, message),
   );
 
   const compiled = compileTransaction(txMessage);
   const transactionBase64 = getBase64EncodedWireTransaction(compiled);
 
-  if (gasless) {
-    recordSponsorUsage(wallet, clientIp, amountUsd);
-  }
-
-  const estimatedOutFormatted = jupData.outAmount
-    ? formatAtomicAmount(jupData.outAmount, token.decimals, 6)
-    : null;
-
   return {
     transactionBase64,
-    feePayer,
-    gasless,
+    feePayer: wallet,
+    gasless: false,
+    network: 'devnet',
+    testOnly: true,
     blockhash: latestBlockhashRes.value.blockhash,
     lastValidBlockHeight: latestBlockhashRes.value.lastValidBlockHeight.toString(),
     quoteSummary: {
       inputMint: USDC_MINT,
+      inputSymbol: USDC_SYMBOL,
       outputMint: mint,
       outputSymbol: token.symbol,
-      amountUsd,
-      usdcAtomic: usdcAtomic.toString(),
-      estimatedOutAtomic: jupData.outAmount ?? null,
-      estimatedOutFormatted,
+      amountDevUsdc,
+      inputAtomic: inputAtomic.toString(),
+      estimatedOutAtomic: swap.quote.tokenEstOut.toString(),
+      estimatedOutFormatted: formatAtomicAmount(swap.quote.tokenEstOut, token.decimals, 6),
+      minimumOutAtomic: swap.quote.tokenMinOut.toString(),
       slippageBps: 100,
-      moodValue: mood.value,
-      moodSentiment: mood.sentiment,
     },
+  };
+}
+
+
+/** Swaps a small, fixed amount of Devnet SOL into Orca devUSDC so testers do not need a separate token faucet. */
+export async function prepareDevnetFundingTransaction(rawBody: unknown): Promise<{
+  transactionBase64: string;
+  gasless: false;
+  network: 'devnet';
+  testOnly: true;
+  inputSol: number;
+  estimatedDevUsdc: string;
+}> {
+  const wallet = rawBody && typeof rawBody === 'object'
+    ? (rawBody as Record<string, unknown>).wallet
+    : undefined;
+  if (!isValidSolanaPubkey(wallet)) {
+    const err = new Error('Connect a valid Devnet wallet before requesting test devUSDC.') as Error & { statusCode?: number };
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const rpc = getDevnetRpc();
+  const signer = createNoopSigner(address(wallet));
+  const inputSol = 0.25;
+  const swap = await swapInstructions(
+    rpc,
+    { inputAmount: 250_000_000n, mint: address(SOL_MINT) },
+    address('3KBZiL2g8C7tiJ32hTv5v3KM7aK9htpqTw4cTXz1HvPt'),
+    {
+      slippageToleranceBps: 100,
+      signer,
+      whirlpoolDeployment: WhirlpoolDeployment.devnet,
+    },
+  );
+  if (swap.quote.tokenEstOut <= 0n || swap.quote.tokenMinOut <= 0n) {
+    const err = new Error('The Devnet SOL/devUSDC pool returned no usable quote.') as Error & { statusCode?: number };
+    err.statusCode = 409;
+    throw err;
+  }
+
+  const latestBlockhashRes = await rpc.getLatestBlockhash({ commitment: 'confirmed' }).send();
+  const txMessage = pipe(
+    createTransactionMessage({ version: 0 }),
+    (message) => setTransactionMessageFeePayer(address(wallet), message),
+    (message) => setTransactionMessageLifetimeUsingBlockhash(latestBlockhashRes.value, message),
+    (message) => appendTransactionMessageInstructions([
+      getSetComputeUnitLimitInstruction({ units: 600_000 }),
+      ...swap.instructions,
+    ], message),
+  );
+
+  return {
+    transactionBase64: getBase64EncodedWireTransaction(compileTransaction(txMessage)),
+    gasless: false,
+    network: 'devnet',
+    testOnly: true,
+    inputSol,
+    estimatedDevUsdc: formatAtomicAmount(swap.quote.tokenEstOut, 6, 4),
   };
 }
 
 export async function submitSignedTransaction(
   signedTxBase64: string,
   gaslessRequested: boolean,
-): Promise<{ signature: string; gasless: boolean }> {
-  if (typeof signedTxBase64 !== 'string' || signedTxBase64.length < 64 || signedTxBase64.length > 4096) {
-    const err = new Error('Signed transaction payload is invalid. Nothing was spent.') as Error & {
+): Promise<{ signature: string; gasless: false; network: 'devnet' }> {
+  if (gaslessRequested) {
+    const err = new Error('Gas sponsorship is disabled on this Devnet preview. Use a little Devnet SOL for fees.') as Error & {
       statusCode?: number;
     };
     err.statusCode = 400;
     throw err;
   }
 
-  // Decode wire transaction to ensure structural validity before forwarding
+  if (typeof signedTxBase64 !== 'string' || signedTxBase64.length < 64 || signedTxBase64.length > 4096) {
+    const err = new Error('Signed transaction payload is invalid. Nothing was sent.') as Error & { statusCode?: number };
+    err.statusCode = 400;
+    throw err;
+  }
+
   const rawBytes = getBase64Encoder().encode(signedTxBase64);
   const decodedTx = getTransactionDecoder().decode(rawBytes);
   const signatures = Object.values(decodedTx.signatures);
   const hasAnySignature = signatures.some((sig) => sig !== null && sig.some((b) => b !== 0));
   if (!hasAnySignature) {
-    const err = new Error('Wallet signature is missing. Nothing was spent.') as Error & {
-      statusCode?: number;
-    };
+    const err = new Error('Wallet signature is missing. Nothing was sent.') as Error & { statusCode?: number };
     err.statusCode = 400;
     throw err;
   }
 
-  const rpcUrl = getSolanaRpcUrl();
-  if (gaslessRequested) {
-    const sponsor = await getSponsorHealth(rpcUrl);
-    if (!sponsor.gaslessAvailable) {
-      const err = new Error("Fee helper is resting. You'll need a tiny bit of SOL.") as Error & {
-        statusCode?: number;
-      };
-      err.statusCode = 503;
-      throw err;
-    }
-    const result = await koraClient.signAndSendTransaction(signedTxBase64);
-    return { signature: result.signature, gasless: true };
-  }
-
-  const rpcRes = await fetch(rpcUrl, {
+  const response = await fetch(getSolanaRpcUrl(), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       jsonrpc: '2.0',
       id: 1,
       method: 'sendTransaction',
-      params: [signedTxBase64, { encoding: 'base64', preflightCommitment: 'confirmed' }],
+      params: [signedTxBase64, { encoding: 'base64', preflightCommitment: 'confirmed', maxRetries: 3 }],
     }),
   });
-  const rpcJson = (await rpcRes.json()) as {
-    result?: string;
-    error?: { message?: string };
-  };
-  if (rpcJson.error || !rpcJson.result) {
-    throw new Error(rpcJson.error?.message || 'Transaction failed to broadcast. Nothing was spent.');
+  const payload = (await response.json()) as { result?: string; error?: { message?: string } };
+  if (!response.ok || payload.error || !payload.result) {
+    throw new Error(payload.error?.message || `Devnet RPC could not broadcast the transaction (HTTP ${response.status}).`);
   }
-  return { signature: rpcJson.result, gasless: false };
+  return { signature: payload.result, gasless: false, network: 'devnet' };
 }
 
 export interface ConfirmedTxReceipt {
@@ -410,7 +266,7 @@ export interface ConfirmedTxReceipt {
   receivedFormatted: string | null;
   outputSymbol: string | null;
   outputMint: string | null;
-  usdcSpentUsd: number | null;
+  devUsdcSpent: number | null;
 }
 
 export async function fetchConfirmedTxReceipt(
@@ -419,37 +275,24 @@ export async function fetchConfirmedTxReceipt(
   outputMint?: string,
 ): Promise<ConfirmedTxReceipt> {
   if (!isValidSolanaPubkey(signature) && !/^[1-9A-HJ-NP-Za-km-z]{64,90}$/.test(signature)) {
-    throw new Error('Invalid transaction signature.');
+    throw new Error('Invalid Solana Devnet transaction signature.');
   }
 
-  const rpcUrl = getSolanaRpcUrl();
-  const res = await fetch(rpcUrl, {
+  const response = await fetch(getSolanaRpcUrl(), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       jsonrpc: '2.0',
       id: 1,
       method: 'getTransaction',
-      params: [
-        signature,
-        {
-          encoding: 'jsonParsed',
-          commitment: 'confirmed',
-          maxSupportedTransactionVersion: 0,
-        },
-      ],
+      params: [signature, { encoding: 'jsonParsed', commitment: 'confirmed', maxSupportedTransactionVersion: 0 }],
     }),
   });
-
-  const json = (await res.json()) as {
+  const payload = (await response.json()) as {
     result?: {
       slot: number;
       blockTime: number | null;
-      transaction: {
-        message: {
-          accountKeys: Array<{ pubkey: string } | string>;
-        };
-      };
+      transaction: { message: { accountKeys: Array<{ pubkey: string } | string> } };
       meta: {
         err: unknown;
         preBalances: number[];
@@ -458,9 +301,11 @@ export async function fetchConfirmedTxReceipt(
         postTokenBalances?: TokenBalanceEntry[];
       } | null;
     } | null;
+    error?: { message?: string };
   };
+  if (payload.error) throw new Error(payload.error.message || 'Devnet RPC transaction lookup failed.');
 
-  if (!json.result || !json.result.meta) {
+  if (!payload.result || !payload.result.meta) {
     return {
       confirmed: false,
       err: null,
@@ -472,37 +317,41 @@ export async function fetchConfirmedTxReceipt(
       receivedFormatted: null,
       outputSymbol: null,
       outputMint: outputMint ?? null,
-      usdcSpentUsd: null,
+      devUsdcSpent: null,
     };
   }
 
-  const tx = json.result;
-  const accountKeys = tx.transaction.message.accountKeys.map((k) =>
-    typeof k === 'string' ? k : k.pubkey,
+  const tx = payload.result;
+  const meta = tx.meta;
+  if (!meta) {
+    return {
+      confirmed: false, err: null, signature, slot: null, blockTime: null,
+      feePayer: null, receivedAtomic: null, receivedFormatted: null,
+      outputSymbol: null, outputMint: outputMint ?? null, devUsdcSpent: null,
+    };
+  }
+  const accountKeys = tx.transaction.message.accountKeys.map((key) =>
+    typeof key === 'string' ? key : key.pubkey,
   );
   const feePayer = accountKeys[0] ?? null;
-  const preTokenBalances = tx.meta!.preTokenBalances ?? [];
-  const postTokenBalances = tx.meta!.postTokenBalances ?? [];
+  const preTokenBalances = meta.preTokenBalances ?? [];
+  const postTokenBalances = meta.postTokenBalances ?? [];
 
-  // Infer wallet & outputMint if not passed (useful for /r/:signature public verification)
   let resolvedWallet = wallet;
   let resolvedOutputMint = outputMint;
-
   if (!resolvedWallet) {
-    for (const b of preTokenBalances) {
-      if (b.mint === USDC_MINT && b.owner) {
-        resolvedWallet = b.owner;
-        break;
-      }
-    }
+    const inputBalance = [...preTokenBalances, ...postTokenBalances].find(
+      (balance) => balance.mint === USDC_MINT && balance.owner,
+    );
+    resolvedWallet = inputBalance?.owner;
   }
 
   if (!resolvedOutputMint && resolvedWallet) {
     for (const token of ALLOWED_TOKENS) {
       const delta = computeConfirmedReceivedDelta({
         accountKeys,
-        preBalances: tx.meta!.preBalances,
-        postBalances: tx.meta!.postBalances,
+        preBalances: meta.preBalances,
+        postBalances: meta.postBalances,
         preTokenBalances,
         postTokenBalances,
         wallet: resolvedWallet,
@@ -518,41 +367,52 @@ export async function fetchConfirmedTxReceipt(
   let receivedAtomic: string | null = null;
   let receivedFormatted: string | null = null;
   let outputSymbol: string | null = null;
-
   if (resolvedWallet && resolvedOutputMint) {
-    const token = getAllowedTokenByMint(resolvedOutputMint);
-    if (token) {
+    if (resolvedOutputMint === USDC_MINT) {
       const delta = computeConfirmedReceivedDelta({
         accountKeys,
-        preBalances: tx.meta!.preBalances,
-        postBalances: tx.meta!.postBalances,
+        preBalances: meta.preBalances,
+        postBalances: meta.postBalances,
         preTokenBalances,
         postTokenBalances,
         wallet: resolvedWallet,
-        outputMint: resolvedOutputMint,
+        outputMint: USDC_MINT,
       });
       receivedAtomic = delta.toString();
-      receivedFormatted = formatAtomicAmount(delta, token.decimals, 6);
-      outputSymbol = token.symbol;
+      receivedFormatted = formatAtomicAmount(delta, 6, 6);
+      outputSymbol = USDC_SYMBOL;
+    } else {
+      const token = getAllowedTokenByMint(resolvedOutputMint);
+      if (token) {
+        const delta = computeConfirmedReceivedDelta({
+          accountKeys,
+          preBalances: meta.preBalances,
+          postBalances: meta.postBalances,
+          preTokenBalances,
+          postTokenBalances,
+          wallet: resolvedWallet,
+          outputMint: resolvedOutputMint,
+        });
+        receivedAtomic = delta.toString();
+        receivedFormatted = formatAtomicAmount(delta, token.decimals, 6);
+        outputSymbol = token.symbol;
+      }
     }
   }
 
-  let usdcSpentUsd: number | null = null;
+  let devUsdcSpent: number | null = null;
   if (resolvedWallet) {
-    const sumUsdc = (entries: TokenBalanceEntry[]) =>
-      entries
-        .filter((e) => e.mint === USDC_MINT && e.owner === resolvedWallet)
-        .reduce((acc, e) => acc + BigInt(e.uiTokenAmount.amount || '0'), 0n);
-    const preUsdc = sumUsdc(preTokenBalances);
-    const postUsdc = sumUsdc(postTokenBalances);
-    if (preUsdc > postUsdc) {
-      usdcSpentUsd = Number(preUsdc - postUsdc) / 1_000_000;
-    }
+    const sumInput = (entries: TokenBalanceEntry[]) => entries
+      .filter((entry) => entry.mint === USDC_MINT && entry.owner === resolvedWallet)
+      .reduce((total, entry) => total + BigInt(entry.uiTokenAmount.amount || '0'), 0n);
+    const before = sumInput(preTokenBalances);
+    const after = sumInput(postTokenBalances);
+    if (before > after) devUsdcSpent = Number(before - after) / 1_000_000;
   }
 
   return {
-    confirmed: tx.meta!.err === null,
-    err: tx.meta!.err,
+    confirmed: meta.err === null,
+    err: meta.err,
     signature,
     slot: tx.slot,
     blockTime: tx.blockTime,
@@ -561,6 +421,6 @@ export async function fetchConfirmedTxReceipt(
     receivedFormatted,
     outputSymbol,
     outputMint: resolvedOutputMint ?? SOL_MINT,
-    usdcSpentUsd,
+    devUsdcSpent,
   };
 }

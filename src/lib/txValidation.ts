@@ -26,7 +26,7 @@ export function isValidSolanaPubkey(value: unknown): value is string {
 export interface BuyRequestPayload {
   wallet: string;
   mint: string;
-  amountUsd: number;
+  amountDevUsdc: number;
   courage: CourageLevel;
 }
 
@@ -40,7 +40,7 @@ export function validateBuyRequest(
   const record = body as Record<string, unknown>;
   const wallet = record.wallet;
   const mint = record.mint;
-  const amountUsd = Number(record.amountUsd);
+  const amountDevUsdc = Number(record.amountDevUsdc);
   const courage = Number(record.courage ?? 30);
 
   if (!isValidSolanaPubkey(wallet)) {
@@ -51,11 +51,11 @@ export function validateBuyRequest(
     return { ok: false, status: 400, message: 'That token is not on the safe list. Nothing was spent.' };
   }
 
-  if (!isAllowedAmountUsd(amountUsd)) {
+  if (!isAllowedAmountUsd(amountDevUsdc)) {
     return {
       ok: false,
       status: 400,
-      message: `Choose $1, $5, $10, or $25 (max $${MAX_BUY_USD}). Nothing was spent.`,
+      message: `Choose 1, 5, 10, or 25 devUSDC (max ${MAX_BUY_USD}). Nothing was spent.`,
     };
   }
 
@@ -65,7 +65,7 @@ export function validateBuyRequest(
 
   return {
     ok: true,
-    data: { wallet, mint, amountUsd, courage },
+    data: { wallet, mint, amountDevUsdc, courage },
   };
 }
 
@@ -93,8 +93,8 @@ export function formatPlainBuyError(rawError: unknown, amountUsd = 5): string {
   if (lower.includes('rejected') || lower.includes('user declined') || lower.includes('cancel') || lower.includes('aborted')) {
     return 'No problem. Nothing was spent.';
   }
-  if (lower.includes('insufficient') || lower.includes('0x1') || lower.includes('not enough usdc') || lower.includes('balance')) {
-    return `You need $${amountUsd} of USDC to do this.`;
+  if (lower.includes('insufficient') || lower.includes('0x1') || lower.includes('not enough usdc') || lower.includes('not enough devusdc') || lower.includes('balance')) {
+    return `You need ${amountUsd} devUSDC to do this.`;
   }
   if (lower.includes('slippage') || lower.includes('0x1771') || lower.includes('price moved') || lower.includes('6001')) {
     return 'Price moved a bit. Nothing was spent. Try again.';

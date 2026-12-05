@@ -39,7 +39,9 @@ test('GET /api/mood is served by the shared Express API app', async () => {
     assert.match(response.headers.get('content-type') ?? '', /application\/json/);
     assert.deepEqual(await response.json(), {
       ...mood,
-      gaslessAvailable: true,
+      network: 'devnet',
+      testOnly: true,
+      gaslessAvailable: false,
     });
   } finally {
     await new Promise<void>((resolve, reject) => {

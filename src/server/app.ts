@@ -1,12 +1,7 @@
 import express, { type Request, type Response } from 'express';
 import { getMoodSnapshot } from './coingecko.ts';
 import { getSponsorHealth } from './kora.ts';
-import {
-  fetchConfirmedTxReceipt,
-  getSolanaRpcUrl,
-  prepareBuyTransaction,
-  submitSignedTransaction,
-} from './solanaBuy.ts';
+import { fetchConfirmedTxReceipt, prepareBuyTransaction, prepareDevnetFundingTransaction, submitSignedTransaction } from './solanaBuy.ts';
 import { ALLOWED_TOKENS, SOL_MINT } from '../lib/tokens.ts';
 import { formatPlainBuyError } from '../lib/txValidation.ts';
 
@@ -24,50 +19,39 @@ function escapeHtml(value: string): string {
     .replaceAll("'", '&#39;');
 }
 
-function getClientIp(req: Request): string {
-  const fwd = req.headers['x-forwarded-for'];
-  if (typeof fwd === 'string' && fwd.length > 0) {
-    return fwd.split(',')[0].trim();
-  }
-  return req.socket.remoteAddress || 'unknown';
-}
 
 export function createApiApp(overrides: Partial<ApiDependencies> = {}) {
   const readMoodSnapshot = overrides.getMoodSnapshot ?? getMoodSnapshot;
-  const readSponsorHealth = overrides.getSponsorHealth ?? getSponsorHealth;
 
   const app = express();
   app.set('trust proxy', 1);
   app.use(express.json({ limit: '64kb' }));
 
   app.get('/api/health', async (_req: Request, res: Response) => {
-    const rpcUrl = getSolanaRpcUrl();
-    const [sponsor, mood] = await Promise.all([
-      readSponsorHealth(rpcUrl),
-      readMoodSnapshot().catch(() => null),
-    ]);
+    const mood = await readMoodSnapshot().catch(() => null);
 
     res.json({
       ok: true,
+      network: 'devnet',
+      testOnly: true,
       timestamp: Date.now(),
-      gaslessAvailable: sponsor.gaslessAvailable,
-      gaslessConfigured: sponsor.gaslessConfigured,
-      sponsorBalanceSol: sponsor.sponsorBalanceSol,
-      dailyBudgetRemainingUsd: sponsor.dailyBudgetRemainingUsd,
+      gaslessAvailable: false,
+      gaslessConfigured: false,
+      sponsorBalanceSol: null,
+      dailyBudgetRemainingUsd: 0,
       coingeckoAvailable: Boolean(mood?.available),
     });
   });
 
   app.get('/api/mood', async (_req: Request, res: Response) => {
     try {
-      const [mood, sponsor] = await Promise.all([
-        readMoodSnapshot(),
-        readSponsorHealth(getSolanaRpcUrl()),
-      ]);
+      const mood = await readMoodSnapshot();
 
       res.status(200).json({
         ...mood,
-        gaslessAvailable: sponsor.gaslessAvailable,
+        network: 'devnet',
+        testOnly: true,
+        gaslessAvailable: false,
       });
     } catch {
       res.status(200).json({
@@ -80,20 +64,33 @@ export function createApiApp(overrides: Partial<ApiDependencies> = {}) {
         tokenReserves: {},
         chart: null,
         gaslessAvailable: false,
-        sourceError: 'Waiting for fresh numbers.',
+        sourceError: 'Optional market sentiment feed is unavailable.',
+        network: 'devnet',
+        testOnly: true,
       });
+    }
+  });
+
+
+  app.post('/api/devnet/fund', async (req: Request, res: Response) => {
+    try {
+      const prepared = await prepareDevnetFundingTransaction(req.body);
+      res.json(prepared);
+    } catch (err: unknown) {
+      const status = (err as { statusCode?: number })?.statusCode ?? 400;
+      res.status(status).json({ error: formatPlainBuyError(err) });
     }
   });
 
   app.post('/api/buy/prepare', async (req: Request, res: Response) => {
     try {
-      const prepared = await prepareBuyTransaction(req.body, getClientIp(req));
+      const prepared = await prepareBuyTransaction(req.body);
       res.json(prepared);
     } catch (err: unknown) {
       const status = (err as { statusCode?: number })?.statusCode ?? 400;
-      const amountUsd = Number((req.body as Record<string, unknown>)?.amountUsd ?? 5);
+      const amountDevUsdc = Number((req.body as Record<string, unknown>)?.amountDevUsdc ?? 5);
       res.status(status).json({
-        error: formatPlainBuyError(err, Number.isFinite(amountUsd) ? amountUsd : 5),
+        error: formatPlainBuyError(err, Number.isFinite(amountDevUsdc) ? amountDevUsdc : 5),
       });
     }
   });
@@ -127,7 +124,7 @@ export function createApiApp(overrides: Partial<ApiDependencies> = {}) {
 
   // P1: Solana Pay Transaction Request endpoint for "Buy from your phone" QR
   app.get('/api/pay/panic', (req: Request, res: Response) => {
-    const amountUsd = Number(req.query.amount ?? 5);
+    const amountDevUsdc = Number(req.query.amount ?? 5);
     const mint = typeof req.query.mint === 'string' ? req.query.mint : SOL_MINT;
     const token = ALLOWED_TOKENS.find((t) => t.mint === mint) ?? ALLOWED_TOKENS[0];
     const origin = process.env.APP_URL?.trim() || `${req.protocol}://${req.get('host')}`;
@@ -135,25 +132,24 @@ export function createApiApp(overrides: Partial<ApiDependencies> = {}) {
     res.json({
       label: 'Panic Button',
       icon: `${origin}/favicon.ico`,
-      message: `Buy $${amountUsd} of ${token.symbol} when the market is scared`,
+      message: `Swap ${amountDevUsdc} devUSDC for ${token.symbol} on Solana Devnet`,
     });
   });
 
   app.post('/api/pay/panic', async (req: Request, res: Response) => {
     try {
       const account = typeof req.body?.account === 'string' ? req.body.account : '';
-      const amountUsd = Number(req.query.amount ?? req.body?.amountUsd ?? 5);
+      const amountDevUsdc = Number(req.query.amount ?? req.body?.amountDevUsdc ?? 5);
       const mint = typeof req.query.mint === 'string' ? req.query.mint : typeof req.body?.mint === 'string' ? req.body.mint : SOL_MINT;
       const courage = Number(req.query.courage ?? req.body?.courage ?? 45);
 
       const prepared = await prepareBuyTransaction(
-        { wallet: account, mint, amountUsd, courage: courage === 30 ? 30 : 45 },
-        getClientIp(req),
+        { wallet: account, mint, amountDevUsdc, courage: courage === 30 ? 30 : 45 },
       );
 
       res.json({
         transaction: prepared.transactionBase64,
-        message: `Panic Buy $${amountUsd} of ${prepared.quoteSummary.outputSymbol}`,
+        message: `Swap ${amountDevUsdc} devUSDC for ${prepared.quoteSummary.outputSymbol} on Solana Devnet`,
       });
     } catch (err: unknown) {
       const status = (err as { statusCode?: number })?.statusCode ?? 400;
@@ -180,10 +176,10 @@ export function createApiApp(overrides: Partial<ApiDependencies> = {}) {
       }
 
       const title = escapeHtml(
-        `Bought ${receipt.receivedFormatted ?? ''} ${receipt.outputSymbol ?? 'crypto'} on Panic Button`,
+        `Devnet test swap: ${receipt.receivedFormatted ?? ''} ${receipt.outputSymbol ?? 'token'} on Panic Button`,
       );
       const desc = escapeHtml(
-        `Verified on-chain Solana dip buy${receipt.usdcSpentUsd ? ` for $${receipt.usdcSpentUsd.toFixed(2)} USDC` : ''}. Powered by CoinGecko API.`,
+        `Verified on-chain Solana Devnet test swap${receipt.devUsdcSpent ? ` using ${receipt.devUsdcSpent.toFixed(2)} devUSDC` : ''}. Test tokens have no real-world value.`,
       );
       const safeSig = escapeHtml(receipt.signature);
       const safeQty = escapeHtml(receipt.receivedFormatted ?? 'Verified');
@@ -207,16 +203,16 @@ export function createApiApp(overrides: Partial<ApiDependencies> = {}) {
   </head>
   <body style="margin:0;background:#0D1217;color:#FFFFFF;font-family:Inter,system-ui,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;padding:24px;">
     <main style="max-width:420px;width:100%;background:#141C24;border:1px solid rgba(255,255,255,0.08);border-radius:24px;padding:28px;">
-      <p style="margin:0 0 8px;color:#4BCC00;font-size:14px;font-weight:600;">Verified Solana Receipt</p>
+      <p style="margin:0 0 8px;color:#4BCC00;font-size:14px;font-weight:600;">Verified Solana Devnet Test Receipt</p>
       <h1 style="margin:0 0 12px;font-size:32px;line-height:1.15;">${safeQty} ${safeSymbol}</h1>
       <p style="margin:0 0 20px;color:#9AA7B0;font-size:14px;">${escapeHtml(dateStr)}</p>
       <div style="border-top:1px solid rgba(255,255,255,0.08);padding-top:16px;font-size:14px;color:#CBD5E1;display:grid;gap:8px;">
-        <div>Amount spent: <strong>${receipt.usdcSpentUsd ? `$${receipt.usdcSpentUsd.toFixed(2)} USDC` : 'Confirmed swap'}</strong></div>
-        <div>Signature: <a href="https://solscan.io/tx/${safeSig}" target="_blank" rel="noreferrer" style="color:#4BCC00;word-break:break-all;">${safeSig.slice(0, 16)}…${safeSig.slice(-12)}</a></div>
+        <div>Input spent: <strong>${receipt.devUsdcSpent ? `${receipt.devUsdcSpent.toFixed(2)} devUSDC` : 'Confirmed test-token swap'}</strong></div>
+        <div>Signature: <a href="https://explorer.solana.com/tx/${safeSig}?cluster=devnet" target="_blank" rel="noreferrer" style="color:#4BCC00;word-break:break-all;">${safeSig.slice(0, 16)}…${safeSig.slice(-12)}</a></div>
       </div>
       <div style="margin-top:24px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
         <a href="/" style="display:inline-block;background:#4BCC00;color:#0D1217;text-decoration:none;font-weight:700;padding:12px 20px;border-radius:14px;">Open Panic Button</a>
-        <a href="https://www.coingecko.com/en/api/" target="_blank" rel="noreferrer" style="color:#9AA7B0;font-size:12px;text-decoration:none;">Powered by CoinGecko API</a>
+        <a href="https://www.coingecko.com/en/api/" target="_blank" rel="noreferrer" style="color:#9AA7B0;font-size:12px;text-decoration:none;">Solana Devnet · Test tokens only</a>
       </div>
     </main>
   </body>

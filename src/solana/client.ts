@@ -11,13 +11,14 @@ import {
 } from '@solana/kit';
 import { solanaRpc } from '@solana/kit-plugin-rpc';
 import { walletSigner } from '@solana/kit-plugin-wallet';
+import { SOLANA_RPC_URL } from '../lib/network.ts';
 
 const rpcUrl =
-  (import.meta.env.VITE_SOLANA_RPC_URL as string | undefined)?.trim() ||
-  'https://api.mainnet-beta.solana.com';
+  (import.meta.env.VITE_SOLANA_DEVNET_RPC_URL as string | undefined)?.trim() ||
+  SOLANA_RPC_URL;
 
 export const solanaClient = createClient()
-  .use(walletSigner({ chain: 'solana:mainnet' }))
+  .use(walletSigner({ chain: 'solana:devnet' }))
   .use(solanaRpc({ rpcUrl }));
 
 export type AppSolanaClient = typeof solanaClient;

@@ -120,7 +120,7 @@ test('BigInt USDC math and confirmed token balance deltas are exact', () => {
   assert.equal(formatAtomicAmount(12_345_678n, 6, 4), '12.3456');
 
   const wallet = '7EcDhSYGxXyscszYEp35KHN8vvw3svAuLKTzXwCFLtV';
-  const jupMint = ALLOWED_TOKENS.find((t) => t.symbol === 'JUP')!.mint;
+  const jupMint = ALLOWED_TOKENS.find((t) => t.symbol === 'SAMO')!.mint;
 
   const splDelta = computeConfirmedReceivedDelta({
     accountKeys: [wallet],
@@ -151,13 +151,13 @@ test('BigInt USDC math and confirmed token balance deltas are exact', () => {
 
 test('Transaction validation rejects bad amounts, unknown mints, and unapproved programs', () => {
   const validWallet = '7EcDhSYGxXyscszYEp35KHN8vvw3svAuLKTzXwCFLtV';
-  const ok = validateBuyRequest({ wallet: validWallet, mint: SOL_MINT, amountUsd: 5, courage: 30 });
+  const ok = validateBuyRequest({ wallet: validWallet, mint: SOL_MINT, amountDevUsdc: 5, courage: 30 });
   assert.equal(ok.ok, true);
 
-  const overCap = validateBuyRequest({ wallet: validWallet, mint: SOL_MINT, amountUsd: 50, courage: 30 });
+  const overCap = validateBuyRequest({ wallet: validWallet, mint: SOL_MINT, amountDevUsdc: 50, courage: 30 });
   assert.equal(overCap.ok, false);
 
-  const badMint = validateBuyRequest({ wallet: validWallet, mint: 'FakeMint111111111111111111111111111111111', amountUsd: 5, courage: 30 });
+  const badMint = validateBuyRequest({ wallet: validWallet, mint: 'FakeMint111111111111111111111111111111111', amountDevUsdc: 5, courage: 30 });
   assert.equal(badMint.ok, false);
 
   const progOk = validateInstructionPrograms([
@@ -173,7 +173,7 @@ test('Transaction validation rejects bad amounts, unknown mints, and unapproved 
   assert.equal(progBad.ok, false);
 
   assert.equal(formatPlainBuyError(new Error('User rejected request')), 'No problem. Nothing was spent.');
-  assert.equal(formatPlainBuyError(new Error('insufficient funds'), 10), 'You need $10 of USDC to do this.');
+  assert.equal(formatPlainBuyError(new Error('insufficient funds'), 10), 'You need 10 devUSDC to do this.');
 });
 
 test('Monthly dip counter counts only current UTC month entries', () => {

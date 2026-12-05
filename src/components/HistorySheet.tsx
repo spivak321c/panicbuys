@@ -31,7 +31,7 @@ export function HistorySheet({
         <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-white/20 sm:hidden" aria-hidden="true" />
         <div className="sticky top-0 z-10 -mx-5 px-5 sm:mx-0 sm:px-0 pb-2 bg-[#151C24]/95 backdrop-blur-sm flex items-center justify-between gap-4">
           <h2 id="history-title" className="font-display text-xl font-bold text-white">
-            Your dip history
+            Your Devnet test swaps
           </h2>
           <button
             type="button"
@@ -45,15 +45,15 @@ export function HistorySheet({
 
         <p className="text-sm text-[#9AA7B0] mb-5 tabular-figures">
           {monthlyCount === 1
-            ? '1 dip bought this month'
-            : `${monthlyCount} dips bought this month`}
+            ? '1 test swap this month'
+            : `${monthlyCount} test swaps this month`}
         </p>
 
         {records.length === 0 ? (
           <div className="rounded-2xl bg-[#0D1217] border border-white/10 p-6 text-center">
-            <p className="text-sm font-medium text-white">No real dips bought yet</p>
+            <p className="text-sm font-medium text-white">No Devnet swaps yet</p>
             <p className="mt-1 text-xs text-[#9AA7B0]">
-              When the market gets scared and you press Panic Buy, your confirmed receipts appear here.
+              Confirmed Devnet test-token swaps appear here. They have no real-world value.
             </p>
           </div>
         ) : (
@@ -71,7 +71,7 @@ export function HistorySheet({
                       {rec.qty} {rec.symbol}
                     </p>
                     <p className="text-xs text-[#9AA7B0] tabular-figures">
-                      ${rec.amountUsd} USDC · Mood {rec.index} ({moodLabel}) · {dateLabel}
+                      {rec.amountUsd} devUSDC · Devnet test · {dateLabel}
                     </p>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
@@ -88,7 +88,7 @@ export function HistorySheet({
                           amountUsd: rec.amountUsd,
                           qty: rec.qty,
                           price: rec.price,
-                          gasless: true,
+                          gasless: false,
                         })
                       }
                       className="min-h-[44px] px-3.5 rounded-xl bg-white/5 hover:bg-white/10 text-xs font-medium text-white transition-colors focus-visible:outline-2 focus-visible:outline-[#4BCC00]"
@@ -96,7 +96,7 @@ export function HistorySheet({
                       Card
                     </button>
                     <a
-                      href={`https://solscan.io/tx/${rec.signature}`}
+                      href={`https://explorer.solana.com/tx/${rec.signature}?cluster=devnet`}
                       target="_blank"
                       rel="noreferrer"
                       className="min-h-[44px] min-w-[44px] px-2.5 flex items-center justify-center text-xs font-medium text-[#4BCC00] hover:underline"

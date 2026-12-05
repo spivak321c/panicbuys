@@ -64,7 +64,7 @@ function renderResultCanvas(canvas: HTMLCanvasElement, result: BuyResultData) {
   ctx.fillStyle = '#4BCC00';
   ctx.font = '700 26px Fredoka, Inter, sans-serif';
   ctx.fillText(
-    result.isPractice ? 'PANIC BUTTON · PRACTICE' : 'PANIC BUTTON · DIP BOUGHT',
+    result.isPractice ? 'PANIC BUTTON · PRACTICE' : 'PANIC BUTTON · DEVNET SWAP',
     520,
     136,
   );
@@ -75,8 +75,8 @@ function renderResultCanvas(canvas: HTMLCanvasElement, result: BuyResultData) {
 
   ctx.fillStyle = '#CBD5E1';
   ctx.font = '500 28px Inter, sans-serif';
-  const priceStr = result.price > 0 ? `$${result.price < 0.01 ? result.price.toFixed(6) : result.price.toFixed(2)}` : 'Live price';
-  ctx.fillText(`Bought $${result.amountUsd} USDC · ${priceStr} per ${result.symbol}`, 520, 294);
+  const priceStr = result.price > 0 ? `$${result.price < 0.01 ? result.price.toFixed(6) : result.price.toFixed(2)}` : 'No USD value · test token';
+  ctx.fillText(`Swapped ${result.amountUsd} devUSDC · ${priceStr}`, 520, 294);
 
   ctx.fillStyle = '#9AA7B0';
   ctx.font = '400 22px Inter, sans-serif';
@@ -88,7 +88,7 @@ function renderResultCanvas(canvas: HTMLCanvasElement, result: BuyResultData) {
     minute: '2-digit',
   });
   ctx.fillText(
-    `${dateText} · ${result.gasless ? 'Network fee paid by Panic Button' : 'Paid on Solana'}`,
+    `${dateText} · ${result.gasless ? 'Network fee paid by Panic Button' : 'Paid in Devnet SOL'}`,
     520,
     352,
   );
@@ -104,12 +104,12 @@ function renderResultCanvas(canvas: HTMLCanvasElement, result: BuyResultData) {
   // Attribution footer
   ctx.fillStyle = '#9AA7B0';
   ctx.font = '500 22px Inter, sans-serif';
-  ctx.fillText('Powered by CoinGecko API · Built on Solana', 520, 480);
+  ctx.fillText('Solana Devnet · Test tokens have no real-world value', 520, 480);
 
   if (!result.isPractice && result.signature) {
     ctx.fillStyle = '#64748B';
     ctx.font = '400 18px Inter, sans-serif';
-    ctx.fillText(`Tx: ${result.signature.slice(0, 18)}…${result.signature.slice(-14)}`, 520, 520);
+    ctx.fillText(`Devnet tx: ${result.signature.slice(0, 18)}…${result.signature.slice(-14)}`, 520, 520);
   }
 }
 
@@ -147,7 +147,7 @@ export function ResultCardModal({ result, onClose }: ResultCardModalProps) {
     if (!canvasRef.current || result.isPractice) return;
 
     const shareUrl = `${window.location.origin}/r/${result.signature}`;
-    const shareText = `Market Fear & Greed hit ${result.index} (${meta.label}) so I pressed the Panic Button for $${result.amountUsd} of ${result.symbol}.`;
+    const shareText = `I tested Panic Button on Solana Devnet: ${result.amountUsd} devUSDC → ${result.qty} ${result.symbol}. Test tokens only.`;
 
     try {
       const blob = await new Promise<Blob | null>((resolve) =>
@@ -185,7 +185,7 @@ export function ResultCardModal({ result, onClose }: ResultCardModalProps) {
   const formattedPrice =
     result.price > 0
       ? `$${result.price < 0.01 ? result.price.toFixed(6) : result.price.toFixed(2)}`
-      : '—';
+      : 'No USD value (test token)';
 
   return (
     <div
@@ -202,7 +202,7 @@ export function ResultCardModal({ result, onClose }: ResultCardModalProps) {
               <Check className="h-4 w-4" strokeWidth={2.75} />
             </span>
             <h2 id="result-card-title" className="font-display text-lg sm:text-xl font-bold text-white leading-tight">
-              {result.isPractice ? 'Practice — nothing was bought' : 'Dip bought!'}
+              {result.isPractice ? 'Practice — nothing was bought' : 'Devnet swap confirmed'}
             </h2>
           </div>
           <button
@@ -231,21 +231,21 @@ export function ResultCardModal({ result, onClose }: ResultCardModalProps) {
               </p>
             </div>
             <div className="text-right shrink-0">
-              <p className="text-xs text-[#9AA7B0]">Market mood</p>
+              <p className="text-xs text-[#9AA7B0]">{result.isPractice ? 'Practice mood' : 'Network'}</p>
               <p className="font-display text-2xl font-bold text-white tabular-figures mt-0.5">
-                {result.index}
+                {result.isPractice ? result.index : 'DEVNET'}
               </p>
-              <p className="text-xs text-[#9AA7B0]">{meta.label}</p>
+              <p className="text-xs text-[#9AA7B0]">{result.isPractice ? meta.label : 'Test-only cluster'}</p>
             </div>
           </div>
 
           <div className="mt-4 pt-4 border-t border-white/10 grid grid-cols-2 gap-3 text-sm">
             <div className="min-w-0">
-              <p className="text-xs text-[#9AA7B0]">Spent</p>
-              <p className="font-medium text-white tabular-figures">${result.amountUsd} USDC</p>
+              <p className="text-xs text-[#9AA7B0]">Swapped</p>
+              <p className="font-medium text-white tabular-figures">{result.amountUsd} devUSDC</p>
             </div>
             <div className="min-w-0">
-              <p className="text-xs text-[#9AA7B0]">Live {result.symbol} price</p>
+              <p className="text-xs text-[#9AA7B0]">USD value</p>
               <p className="font-medium text-white tabular-figures">{formattedPrice}</p>
             </div>
             <div className="min-w-0">
@@ -254,7 +254,7 @@ export function ResultCardModal({ result, onClose }: ResultCardModalProps) {
             </div>
             <div className="min-w-0">
               <p className="text-xs text-[#9AA7B0]">Network fee</p>
-              <p className="font-medium text-white">{result.gasless ? '$0 (on us)' : 'Paid in SOL'}</p>
+              <p className="font-medium text-white">{result.gasless ? '$0 (on us)' : 'Paid in Devnet SOL'}</p>
             </div>
           </div>
 
@@ -265,16 +265,16 @@ export function ResultCardModal({ result, onClose }: ResultCardModalProps) {
               rel="noreferrer"
               className="hover:text-white underline decoration-white/25 underline-offset-2"
             >
-              Powered by CoinGecko API
+              Solana Devnet · Test tokens only
             </a>
             {!result.isPractice && result.signature && (
               <a
-                href={`https://solscan.io/tx/${result.signature}`}
+                href={`https://explorer.solana.com/tx/${result.signature}?cluster=devnet`}
                 target="_blank"
                 rel="noreferrer"
                 className="text-[#4BCC00] hover:underline font-medium"
               >
-                View on Solscan
+                View on Devnet Explorer
               </a>
             )}
           </div>

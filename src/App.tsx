@@ -9,6 +9,7 @@ import {
   ALLOWED_AMOUNTS_USD,
   ALLOWED_TOKENS,
   SOL_MINT,
+  USDC_MINT,
   formatAtomicAmount,
   type AllowedAmountUsd,
 } from './lib/tokens.ts';
@@ -35,6 +36,7 @@ import { SettingsSheet, type MotionPreference } from './components/SettingsSheet
 import { HistorySheet } from './components/HistorySheet.tsx';
 import { WalletModal } from './components/WalletModal.tsx';
 import { SolanaPayModal } from './components/SolanaPayModal.tsx';
+import { DEVNET_BUILD, DEVNET_FAUCET_URL } from './lib/network.ts';
 
 interface MoodApiResponse {
   available: boolean;
@@ -55,7 +57,7 @@ type PendingStage =
   | 'Waiting for your OK…'
   | 'Finishing up…';
 
-const SETTINGS_STORAGE_KEY = 'panic_button_settings_v1';
+const SETTINGS_STORAGE_KEY = 'panic_button_devnet_settings_v1';
 
 interface StoredSettings {
   amountUsd: AllowedAmountUsd;
@@ -242,24 +244,31 @@ export default function App() {
     };
   }, [practiceMode, practicePreset, mood, nowMs]);
 
-  const displaySentiment: CoinGeckoSentiment = effectiveMood.sentiment ?? 'neutral';
+  const displaySentiment: CoinGeckoSentiment = DEVNET_BUILD ? 'extreme_fear' : effectiveMood.sentiment ?? 'neutral';
   const sentimentMeta = SENTIMENT_META[displaySentiment];
 
-  const gate = useMemo(
-    () =>
-      evaluatePanicGate({
-        available: effectiveMood.available,
-        value: effectiveMood.value,
-        sentiment: effectiveMood.sentiment,
-        updatedAt: effectiveMood.updatedAt,
-        courage,
-        now: nowMs,
-        isConnected: Boolean(connected?.account.address),
-        gaslessAvailable: Boolean(mood?.gaslessAvailable),
-        isPractice: practiceMode,
-      }),
-    [effectiveMood, courage, nowMs, connected, mood?.gaslessAvailable, practiceMode],
-  );
+  const gate = useMemo(() => {
+    const result = evaluatePanicGate({
+      // The test branch deliberately bypasses the live-market gate. This is a
+      // real Devnet transaction flow, not a claim about Mainnet market timing.
+      available: DEVNET_BUILD || effectiveMood.available,
+      value: DEVNET_BUILD ? 0 : effectiveMood.value,
+      sentiment: DEVNET_BUILD ? 'extreme_fear' : effectiveMood.sentiment,
+      updatedAt: DEVNET_BUILD ? nowMs : effectiveMood.updatedAt,
+      courage,
+      now: nowMs,
+      isConnected: Boolean(connected?.account.address),
+      gaslessAvailable: false,
+      isPractice: practiceMode,
+    });
+    return DEVNET_BUILD
+      ? {
+          ...result,
+          buttonLabel: result.unlocked ? 'Panic Buy test tokens' : result.buttonLabel,
+          helperText: 'Devnet only · requires devUSDC and a little Devnet SOL for fees.',
+        }
+      : result;
+  }, [effectiveMood, courage, nowMs, connected, practiceMode]);
 
   // Restart 3-cycle idle pulse only when gate transitions to unlocked
   const prevUnlockedRef = useRef(false);
@@ -277,7 +286,7 @@ export default function App() {
   );
 
   const selectedTokenPrice = useMemo(() => {
-    if (!mood) return 0;
+    if (DEVNET_BUILD || !mood) return 0;
     if (selectedToken.mint === SOL_MINT) {
       return mood.solUsd ?? mood.tokenPrices[SOL_MINT] ?? 0;
     }
@@ -305,7 +314,7 @@ export default function App() {
     await new Promise((r) => setTimeout(r, 420));
 
     const refPrice = selectedTokenPrice > 0 ? selectedTokenPrice : selectedToken.symbol === 'SOL' ? 65 : 1;
-    const estQty = (amountUsd / refPrice).toFixed(selectedToken.symbol === 'BONK' ? 0 : 4);
+    const estQty = (amountUsd / refPrice).toFixed(selectedToken.symbol === 'SAMO' ? 4 : 4);
 
     setPendingStage(null);
     setShowBurst(true);
@@ -326,6 +335,64 @@ export default function App() {
     window.setTimeout(() => setShowBurst(false), 950);
   };
 
+  const runDevnetFunding = async () => {
+    if (!connected?.account || !connected.signer) {
+      setSettingsOpen(false);
+      setWalletModalOpen(true);
+      return;
+    }
+
+    setSettingsOpen(false);
+    setBuyFeedback(null);
+    setPendingStage('Getting your quote…');
+    try {
+      const prepareRes = await fetch('/api/devnet/fund', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ wallet: connected.account.address }),
+      });
+      const prepared = await readApiResponse<{ transactionBase64: string; inputSol: number; estimatedDevUsdc: string }>(prepareRes);
+
+      setPendingStage('Waiting for your OK…');
+      const signedTx = await signBase64Transaction(connected.signer, prepared.transactionBase64);
+
+      setPendingStage('Finishing up…');
+      const submitRes = await fetch('/api/buy/submit', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ signedTx, gasless: false }),
+      });
+      const submitted = await readApiResponse<{ signature: string }>(submitRes);
+      if (!submitted.signature) throw new Error('Funding transaction did not return a signature.');
+
+      const deadline = Date.now() + 45_000;
+      let received: string | null = null;
+      while (Date.now() < deadline) {
+        await new Promise((resolve) => window.setTimeout(resolve, 1500));
+        const statusRes = await fetch(
+          `/api/tx/status?signature=${encodeURIComponent(submitted.signature)}&wallet=${encodeURIComponent(connected.account.address)}&mint=${encodeURIComponent(USDC_MINT)}`,
+        );
+        const status = await readApiResponse<{ confirmed: boolean; err: unknown; receivedFormatted: string | null }>(statusRes);
+        if (status.err) throw new Error('Devnet SOL → devUSDC swap failed. Check your Devnet SOL balance and try again.');
+        if (status.confirmed) {
+          received = status.receivedFormatted;
+          break;
+        }
+      }
+      if (!received) throw new Error('The funding swap is not confirmed yet. Check your wallet activity before retrying.');
+
+      setPendingStage(null);
+      const message = `Added ${received} devUSDC to your wallet. You can now test a swap.`;
+      setBuyFeedback(message);
+      setLiveAnnouncement(message);
+    } catch (err: unknown) {
+      setPendingStage(null);
+      const message = formatPlainBuyError(err, 5);
+      setBuyFeedback(message);
+      setLiveAnnouncement(message);
+    }
+  };
+
   const runLiveBuy = async () => {
     if (!connected?.account || !connected.signer) {
       setWalletModalOpen(true);
@@ -342,12 +409,12 @@ export default function App() {
         body: JSON.stringify({
           wallet: connected.account.address,
           mint: selectedToken.mint,
-          amountUsd,
+          amountDevUsdc: amountUsd,
           courage,
         }),
       });
 
-      const prepared = await readApiResponse<{ transactionBase64: string; gasless: boolean }>(prepareRes);
+      const prepared = await readApiResponse<{ transactionBase64: string; gasless: boolean; network?: string; testOnly?: boolean }>(prepareRes);
 
       setPendingStage('Waiting for your OK…');
       const signedTx = await signBase64Transaction(
@@ -365,7 +432,7 @@ export default function App() {
         }),
       });
 
-      const submitted = await readApiResponse<{ signature: string; gasless: boolean }>(submitRes);
+      const submitted = await readApiResponse<{ signature: string; gasless: boolean; network?: string }>(submitRes);
       if (!submitted.signature) {
         throw new Error('Transaction failed to send. The API did not return a signature.');
       }
@@ -415,7 +482,7 @@ export default function App() {
       const record: PanicBuyRecord = {
         signature: submitted.signature,
         ts: Date.now(),
-        index: effectiveMood.value ?? 20,
+        index: DEVNET_BUILD ? 0 : effectiveMood.value ?? 20,
         sentiment: displaySentiment,
         symbol: selectedToken.symbol,
         amountUsd,
@@ -538,6 +605,21 @@ export default function App() {
         </button>
       </header>
 
+      {DEVNET_BUILD && (
+        <div className="relative z-10 w-full max-w-[420px] mx-auto mt-2 rounded-xl border border-[#FFC24B]/30 bg-[#FFC24B]/10 px-3 py-2.5 text-left">
+          <div className="flex items-center justify-between gap-3">
+            <p className="text-xs font-bold tracking-wide text-[#FFC24B]">DEVNET TEST BUILD</p>
+            <span className="text-[10px] uppercase tracking-wider text-[#FFC24B]/80">No real funds</span>
+          </div>
+          <p className="mt-1 text-xs leading-relaxed text-[#CBD5E1]">
+            This preview swaps test tokens on Solana Devnet. Use a Devnet wallet with devUSDC and a little Devnet SOL for fees.
+          </p>
+          <a href={DEVNET_FAUCET_URL} target="_blank" rel="noreferrer" className="mt-1 inline-flex min-h-[32px] items-center text-xs font-semibold text-[#FFC24B] underline underline-offset-2">
+            Get Devnet SOL from the faucet
+          </a>
+        </div>
+      )}
+
       {/* Practice Mode Ribbon */}
       {practiceMode && (
         <div
@@ -577,7 +659,7 @@ export default function App() {
         {/* Big Mood Number (always white, tabular numerals) */}
         <div className="flex flex-col items-center">
           <span className="text-sm font-medium text-[#9AA7B0] tracking-tight">
-            Fear &amp; Greed
+            {DEVNET_BUILD ? 'Network' : 'Fear &amp; Greed'}
           </span>
 
           <p
@@ -585,22 +667,24 @@ export default function App() {
             className="font-display font-bold leading-none text-white tabular-figures mt-0.5 sm:mt-1 select-none"
             style={{ fontSize: 'clamp(64px, 20vw, 112px)' }}
           >
-            {loadingMood && !practiceMode ? '…' : effectiveMood.value ?? '—'}
+            {DEVNET_BUILD ? 'DEVNET' : loadingMood && !practiceMode ? '…' : effectiveMood.value ?? '—'}
           </p>
 
           <p
             data-testid="mood-label"
             className="mt-1 sm:mt-1.5 text-base font-medium text-white"
           >
-            {effectiveMood.available
-              ? sentimentMeta.label
-              : loadingMood
-                ? 'Checking market mood…'
-                : 'Waiting for fresh numbers.'}
+            {DEVNET_BUILD
+              ? 'Test swaps are always unlocked'
+              : effectiveMood.available
+                ? sentimentMeta.label
+                : loadingMood
+                  ? 'Checking market mood…'
+                  : 'Waiting for fresh numbers.'}
           </p>
 
           {/* Optional P1 30-day mood strip (hidden cleanly if plan returns 403 / unavailable) */}
-          {chartPoints && (
+          {!DEVNET_BUILD && chartPoints && (
             <div className="mt-2 sm:mt-3 flex flex-col items-center gap-0.5 sm:gap-1" aria-label="30-day Fear and Greed trend">
               <svg width="180" height="24" viewBox="0 0 180 28" className="overflow-visible sm:h-7">
                 <path
@@ -624,7 +708,7 @@ export default function App() {
             rel="noreferrer"
             className="mt-1 sm:mt-2 inline-flex items-center min-h-[36px] sm:min-h-[40px] px-2 text-xs text-[#9AA7B0] hover:text-white underline decoration-white/20 underline-offset-2 transition-colors"
           >
-            Powered by CoinGecko API
+            {DEVNET_BUILD ? 'Orca Whirlpool · Devnet pools' : 'Powered by CoinGecko API'}
           </a>
         </div>
 
@@ -651,7 +735,7 @@ export default function App() {
                 {pendingStage}
               </span>
               <span className="text-xs text-[#9AA7B0]">
-                ${amountUsd} USDC → {selectedToken.symbol}
+                {amountUsd} devUSDC → {selectedToken.symbol}
               </span>
             </div>
           ) : (
@@ -683,7 +767,7 @@ export default function App() {
             ) : (
               <>
                 <span className="text-white/90 font-medium tabular-figures">
-                  ${amountUsd} of {selectedToken.symbol}
+                  {amountUsd} devUSDC of {selectedToken.symbol}
                 </span>
                 <span aria-hidden="true"> · </span>
                 <span>{gate.helperText}</span>
@@ -718,8 +802,9 @@ export default function App() {
           <p className="text-xs text-[#9AA7B0] tabular-figures">
             {practiceMode
               ? 'Practice mode'
-              : formatUpdatedAgo(mood?.updatedAt ?? null, nowMs)}
-            {mood?.solUsd ? ` · SOL $${mood.solUsd.toFixed(2)}` : ''}
+              : DEVNET_BUILD
+                ? 'Devnet test network · no real funds'
+                : formatUpdatedAgo(mood?.updatedAt ?? null, nowMs)}
           </p>
 
           <div className="flex items-center gap-1 shrink-0">
@@ -743,7 +828,7 @@ export default function App() {
         </div>
 
         <p className="text-xs text-[#9AA7B0]/80">
-          Independent project, not affiliated with CoinGecko.
+          {DEVNET_BUILD ? 'Devnet test tokens have no real-world value.' : 'Independent project, not affiliated with CoinGecko.'}
         </p>
       </footer>
 
@@ -773,6 +858,7 @@ export default function App() {
           setSettingsOpen(false);
           setSolanaPayOpen(true);
         }}
+        onGetDevUsdc={runDevnetFunding}
         tokenPrices={mood?.tokenPrices ?? {}}
         tokenReserves={mood?.tokenReserves ?? {}}
       />

@@ -6,6 +6,7 @@ import test from 'node:test';
 import moodFunction from '../../api/mood.ts';
 import healthFunction from '../../api/health.ts';
 import prepareFunction from '../../api/buy/prepare.ts';
+import devnetFundFunction from '../../api/devnet/fund.ts';
 import submitFunction from '../../api/buy/submit.ts';
 import statusFunction from '../../api/tx/status.ts';
 import payFunction from '../../api/pay/panic.ts';
@@ -16,6 +17,7 @@ test('every explicit Vercel route exports the shared Express application', () =>
     moodFunction,
     healthFunction,
     prepareFunction,
+    devnetFundFunction,
     submitFunction,
     statusFunction,
     payFunction,
@@ -41,6 +43,13 @@ test('nested API URLs reach Express handlers instead of returning Vercel NOT_FOU
       body?: unknown;
       expectedStatus: number;
     }> = [
+      {
+        name: 'POST /api/devnet/fund',
+        path: '/api/devnet/fund',
+        method: 'POST',
+        body: {},
+        expectedStatus: 400,
+      },
       {
         name: 'POST /api/buy/prepare',
         path: '/api/buy/prepare',

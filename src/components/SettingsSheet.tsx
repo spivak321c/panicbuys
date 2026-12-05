@@ -31,6 +31,7 @@ interface SettingsSheetProps {
   onOpenConnect: () => void;
   onDisconnect: () => void;
   onOpenSolanaPay: () => void;
+  onGetDevUsdc: () => void;
   tokenPrices: Record<string, number>;
   tokenReserves: Record<string, number>;
 }
@@ -60,6 +61,7 @@ export function SettingsSheet({
   onOpenConnect,
   onDisconnect,
   onOpenSolanaPay,
+  onGetDevUsdc,
   tokenPrices,
   tokenReserves,
 }: SettingsSheetProps) {
@@ -94,7 +96,7 @@ export function SettingsSheet({
         <div className="space-y-5 sm:space-y-6">
           {/* Amount chips */}
           <div>
-            <p className="text-sm font-medium text-white mb-2.5">Amount per panic buy (USDC)</p>
+            <p className="text-sm font-medium text-white mb-2.5">Amount per test swap (devUSDC)</p>
             <div className="grid grid-cols-4 gap-2">
               {ALLOWED_AMOUNTS_USD.map((amt) => {
                 const active = amt === amountUsd;
@@ -320,6 +322,24 @@ export function SettingsSheet({
                 </button>
               )}
             </div>
+
+            {walletAddress && (
+              <div className="rounded-2xl bg-[#0D1217] border border-[#4BCC00]/20 p-3.5 space-y-2">
+                <div>
+                  <p className="text-sm font-medium text-white">Need devUSDC for a test buy?</p>
+                  <p className="mt-1 text-xs text-[#9AA7B0]">
+                    Swap 0.25 Devnet SOL through Orca to get test devUSDC. You will approve this separate wallet transaction.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={onGetDevUsdc}
+                  className="w-full min-h-[44px] rounded-xl bg-[#4BCC00] text-[#0D1217] font-display font-semibold text-sm hover:brightness-105 transition-colors focus-visible:outline-2 focus-visible:outline-white"
+                >
+                  Get test devUSDC
+                </button>
+              </div>
+            )}
 
             <button
               type="button"

@@ -11,7 +11,7 @@ export interface PanicBuyRecord {
   price: number;
 }
 
-const HISTORY_STORAGE_KEY = 'panic_button_history_v1';
+const HISTORY_STORAGE_KEY = 'panic_button_devnet_history_v1';
 
 export function loadHistory(): PanicBuyRecord[] {
   if (typeof window === 'undefined') return [];

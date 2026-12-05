@@ -66,14 +66,14 @@ export function SolanaPayModal({
         </div>
 
         <p className="text-sm text-[#9AA7B0] mb-5">
-          Scan with Phantom or Solflare on your phone to buy ${amountUsd} of {token.symbol}.
+          Scan with a wallet on Solana Devnet to swap {amountUsd} devUSDC for {token.symbol}.
         </p>
 
         <div className="mx-auto inline-flex items-center justify-center rounded-2xl bg-white p-3">
           {qrDataUrl ? (
             <img
               src={qrDataUrl}
-              alt={`Solana Pay QR to buy $${amountUsd} of ${token.symbol}`}
+              alt={`Solana Pay QR to swap ${amountUsd} devUSDC for ${token.symbol}`}
               className="h-48 w-48 sm:h-56 sm:w-56 max-w-full"
             />
           ) : (
